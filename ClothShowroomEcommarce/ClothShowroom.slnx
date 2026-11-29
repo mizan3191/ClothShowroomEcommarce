@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="ClothShowroom.Common/ClothShowroom.Common.csproj" />
+  <Project Path="ClothShowroom.DataAccess/ClothShowroom.DataAccess.csproj" />
+  <Project Path="ClothShowroom.Domain/ClothShowroom.Domain.csproj" />
+  <Project Path="ClothShowroom.Web/ClothShowroom.Web.csproj" />
+</Solution>

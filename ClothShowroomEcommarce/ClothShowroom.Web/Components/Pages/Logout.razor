@@ -1,0 +1,30 @@
+@page "/logout"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using Microsoft.AspNetCore.Http
+
+<div class="auth-card card">
+    <h1>Sign Out</h1>
+    <p>Are you sure you want to sign out?</p>
+    <form method="post" @formname="LogoutForm" data-enhance="false">
+        <AntiforgeryToken />
+        <input type="hidden" name="FormHandler" value="LogoutForm" />
+        <button type="submit" class="btn">Sign Out</button>
+        <a class="btn btn-secondary" href="/">Cancel</a>
+    </form>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromForm(FormName = "LogoutForm")] public string? FormHandler { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!HttpMethods.IsPost(HttpContext!.Request.Method) || FormHandler != "LogoutForm") return;
+
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        HttpContext.Response.Redirect("/login");
+    }
+}

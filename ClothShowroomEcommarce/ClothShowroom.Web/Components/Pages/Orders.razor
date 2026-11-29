@@ -1,0 +1,26 @@
+@page "/orders"
+@attribute [Authorize(Policy = "Staff")]
+@inject IOrderManager OrderMgr
+
+<h1>Orders</h1>
+<table class="table">
+    <thead><tr><th>#</th><th>Customer</th><th>Total</th><th>Status</th><th>Paid</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var o in _orders)
+    {
+        <tr>
+            <td>@o.Id</td>
+            <td>@o.Customer?.FullName</td>
+            <td>৳@o.TotalAmount.ToString("N0")</td>
+            <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
+            <td>৳@o.Payments.Sum(p=>p.Amount).ToString("N0")</td>
+            <td><a href="/order/@o.Id">View</a></td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private List<Order> _orders = new();
+    protected override async Task OnInitializedAsync() => _orders = await OrderMgr.GetAllAsync();
+}

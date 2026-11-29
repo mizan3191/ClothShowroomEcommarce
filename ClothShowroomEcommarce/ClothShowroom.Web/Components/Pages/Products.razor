@@ -1,0 +1,21 @@
+@page "/"
+@page "/products"
+@inject IProductManager ProductMgr
+
+<h1>Products</h1>
+<div class="grid">
+@foreach (var p in _products)
+{
+    <div class="card product-card">
+        <img src="@p.ImageUrl" alt="@p.Name" />
+        <h3>@p.Name</h3>
+        <div class="price">৳@p.BasePrice.ToString("N0")</div>
+        <a class="btn" href="/product/@p.Id" style="display:inline-block;margin-top:10px;">View</a>
+    </div>
+}
+</div>
+
+@code {
+    private List<Product> _products = new();
+    protected override async Task OnInitializedAsync() => _products = await ProductMgr.GetAllAsync();
+}

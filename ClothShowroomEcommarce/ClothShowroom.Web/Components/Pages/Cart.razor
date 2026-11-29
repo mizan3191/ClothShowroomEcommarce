@@ -1,0 +1,27 @@
+@page "/cart"
+@inject CartService CartSvc
+@inject NavigationManager Nav
+
+<h1>Cart</h1>
+@if (!CartSvc.Lines.Any()) { <p>Your cart is empty.</p> }
+else
+{
+    <table class="table">
+        <thead><tr><th>Product</th><th>Options</th><th>Price</th><th>Qty</th><th>Line</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var l in CartSvc.Lines)
+        {
+            <tr>
+                <td>@l.ProductName</td>
+                <td>@l.Options</td>
+                <td>৳@l.UnitPrice.ToString("N0")</td>
+                <td>@l.Quantity</td>
+                <td>৳@l.LineTotal.ToString("N0")</td>
+                <td><button class="btn btn-secondary" @onclick="() => CartSvc.Remove(l.ProductVariantId)">Remove</button></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <h2>Total: ৳@CartSvc.Total.ToString("N0")</h2>
+    <a class="btn" href="/checkout">Checkout</a>
+}

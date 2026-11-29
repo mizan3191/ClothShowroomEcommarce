@@ -1,0 +1,58 @@
+@page "/product/{Id:int}"
+@inject IProductManager ProductMgr
+@inject CartService Cart
+@inject NavigationManager Nav
+
+@if (_product is null) { <p>Loading...</p> }
+else
+{
+    <div class="card">
+        <img src="@_product.ImageUrl" alt="@_product.Name" style="width:100%;max-height:400px;object-fit:contain;" />
+        <h1>@_product.Name</h1>
+        <p>@_product.Description</p>
+        <div class="field">
+            <label>Variant</label>
+            <select class="input" @bind="_selectedVariantId">
+                @foreach (var v in _product.Variants)
+                {
+                    <option value="@v.Id">@v.Size / @v.Color - ৳@v.Price (stock @v.StockQuantity)</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label>Quantity</label>
+            <InputNumber class="input" @bind-Value="_qty" />
+        </div>
+        <button class="btn" @onclick="AddToCart">Add to Cart</button>
+        @if (_msg is not null) { <div class="form-success">@_msg</div> }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Product? _product;
+    private int _selectedVariantId;
+    private int _qty = 1;
+    private string? _msg;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _product = await ProductMgr.GetAsync(Id);
+        if (_product?.Variants.Count > 0) _selectedVariantId = _product.Variants.First().Id;
+    }
+
+    private void AddToCart()
+    {
+        var v = _product?.Variants.FirstOrDefault(x => x.Id == _selectedVariantId);
+        if (v is null) return;
+        Cart.Add(new CartLine
+        {
+            ProductVariantId = v.Id,
+            ProductName = _product!.Name,
+            Options = $"{v.Size} / {v.Color}",
+            UnitPrice = v.Price,
+            Quantity = _qty
+        });
+        _msg = "Added to cart.";
+    }
+}

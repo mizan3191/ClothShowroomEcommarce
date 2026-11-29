@@ -1,0 +1,53 @@
+@inherits LayoutComponentBase
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthStateProvider
+
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="/">ClothShowroom</a>
+        <nav class="nav">
+            @if (_user?.Identity?.IsAuthenticated == true)
+            {
+                <a href="/products">Products</a>
+                <a href="/cart">Cart</a>
+                <a href="/orders">Orders</a>
+                @if (_user.IsInRole("Admin"))
+                {
+                    <a href="/admin/products/new">New Product</a>
+                }
+                @if (_user.IsInRole("Admin") || _user.IsInRole("Manager"))
+                {
+                    <a href="/admin/payments">Collect Payment</a>
+                }
+                <span class="user-chip">@GetDisplayName() (@GetRole())</span>
+                <a href="/logout">Sign Out</a>
+            }
+            else
+            {
+                <a href="/login">Sign In</a>
+            }
+        </nav>
+    </header>
+    <main class="main">
+        @Body
+    </main>
+    <footer class="footer">© 2026 ClothShowroom</footer>
+</div>
+
+@code {
+    private ClaimsPrincipal? _user;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _user = state.User;
+    }
+
+    private string GetDisplayName() =>
+        _user?.FindFirst(ClaimTypes.GivenName)?.Value
+        ?? _user?.Identity?.Name
+        ?? "User";
+
+    private string GetRole() =>
+        _user?.FindFirst(ClaimTypes.Role)?.Value ?? "User";
+}

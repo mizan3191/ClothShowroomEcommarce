@@ -1,0 +1,54 @@
+@page "/invoice/{Id:int}"
+@attribute [Authorize(Policy = "Staff")]
+@inject IOrderManager Orders
+
+<div class="invoice">
+    <header class="inv-header">
+        <h1>ClothShowroom</h1>
+        <p>123 Showroom Road, Dhaka, Bangladesh</p>
+        <p>Phone: +880 1XXXXXXXXX</p>
+    </header>
+    @if (_order is null) { <p>Loading...</p> }
+    else
+    {
+        <section class="inv-info">
+            <div><strong>Invoice #:</strong> @_order.Id</div>
+            <div><strong>Date:</strong> @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
+            <div><strong>Customer:</strong> @_order.Customer?.FullName</div>
+            <div><strong>Phone:</strong> @_order.Customer?.Phone</div>
+            <div><strong>Address:</strong> @_order.Customer?.Address</div>
+            <div><strong>Status:</strong> @_order.Status</div>
+        </section>
+        <table class="table">
+            <thead><tr><th>Item</th><th>SKU</th><th>Options</th><th>Price</th><th>Qty</th><th>Line</th></tr></thead>
+            <tbody>
+            @foreach (var i in _order.Items)
+            {
+                <tr><td>@i.ProductName</td><td>@i.Sku</td><td>@i.Options</td><td>৳@i.UnitPrice.ToString("N0")</td><td>@i.Quantity</td><td>৳@i.LineTotal.ToString("N0")</td></tr>
+            }
+            </tbody>
+        </table>
+        <div class="inv-total"><strong>Total: ৳@_order.TotalAmount.ToString("N0")</strong></div>
+        <h3>Payments</h3>
+        <table class="table">
+            <thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Collected By</th><th>Note</th></tr></thead>
+            <tbody>
+            @foreach (var p in _order.Payments)
+            {
+                <tr><td>@p.PaidAt.ToLocalTime().ToString("dd MMM yyyy")</td><td>@p.Method</td><td>৳@p.Amount.ToString("N0")</td><td>@p.CollectedBy</td><td>@p.Note</td></tr>
+            }
+            </tbody>
+        </table>
+        <div class="inv-paid"><strong>Paid: ৳@_order.Payments.Sum(p=>p.Amount).ToString("N0")</strong> | <strong>Due: ৳@((_order.TotalAmount - _order.Payments.Sum(p=>p.Amount)).ToString("N0"))</strong></div>
+        <footer class="inv-footer">
+            <p>Thank you for shopping with ClothShowroom. Please keep this invoice for your records.</p>
+        </footer>
+        <button class="btn" onclick="window.print()">Print Invoice</button>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Order? _order;
+    protected override async Task OnInitializedAsync() => _order = await Orders.GetAsync(Id);
+}

@@ -1,0 +1,35 @@
+@page "/checkout"
+@inject CartService CartSvc
+@inject ICustomerManager CustomerMgr
+@inject IOrderManager OrderMgr
+@inject NavigationManager Nav
+
+<h1>Checkout</h1>
+@if (!CartSvc.Lines.Any()) { <p>Cart empty.</p> }
+else
+{
+    <div class="card">
+        <div class="field"><label>Name</label><InputText class="input" @bind-Value="_name" /></div>
+        <div class="field"><label>Phone</label><InputText class="input" @bind-Value="_phone" /></div>
+        <div class="field"><label>Email</label><InputText class="input" @bind-Value="_email" /></div>
+        <div class="field"><label>Address</label><InputText class="input" @bind-Value="_address" /></div>
+        <h3>Total: ৳@CartSvc.Total.ToString("N0")</h3>
+        <button class="btn" @onclick="Place">Place Order</button>
+        @if (_error is not null) { <div class="form-error">@_error</div> }
+    </div>
+}
+
+@code {
+    private string _name="",_phone="",_email="",_address="";
+    private string? _error;
+    private async Task Place()
+    {
+        var (cust,err)=await CustomerMgr.CreateAsync(new Customer{FullName=_name,Phone=_phone,Email=_email,Address=_address});
+        if (cust is null){_error=err;return;}
+        var lines=CartSvc.Lines.Select(l=>(l.ProductVariantId,l.Quantity)).ToList();
+        var (order,oerr)=await OrderMgr.CreateAsync(cust.Id,lines,"web");
+        if (order is null){_error=oerr;return;}
+        CartSvc.Clear();
+        Nav.NavigateTo($"/order/{order.Id}",forceLoad:true);
+    }
+}

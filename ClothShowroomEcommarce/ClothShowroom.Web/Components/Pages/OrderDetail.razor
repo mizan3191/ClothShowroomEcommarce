@@ -1,0 +1,29 @@
+@page "/order/{Id:int}"
+@attribute [Authorize(Policy = "Staff")]
+@inject IOrderManager OrderMgr
+
+<h1>Order #@Id</h1>
+@if (_order is null) { <p>Loading...</p> }
+else
+{
+    <div class="card">
+        <p><strong>Customer:</strong> @_order.Customer?.FullName</p>
+        <p><strong>Status:</strong> <span class="badge badge-@_order.Status.ToString().ToLower()">@_order.Status</span></p>
+        <p><strong>Total:</strong> ৳@_order.TotalAmount.ToString("N0")</p>
+        <table class="table">
+            <thead><tr><th>Item</th><th>SKU</th><th>Options</th><th>Price</th><th>Qty</th><th>Line</th></tr></thead>
+            <tbody>
+            @foreach (var i in _order.Items)
+            {
+                <tr><td>@i.ProductName</td><td>@i.Sku</td><td>@i.Options</td><td>৳@i.UnitPrice.ToString("N0")</td><td>@i.Quantity</td><td>৳@i.LineTotal.ToString("N0")</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Order? _order;
+    protected override async Task OnInitializedAsync() => _order = await OrderMgr.GetAsync(Id);
+}
