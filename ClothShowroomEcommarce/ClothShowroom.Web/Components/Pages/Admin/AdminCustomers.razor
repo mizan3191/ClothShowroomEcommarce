@@ -1,0 +1,152 @@
+@page "/admin/customers"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject ICustomerManager Customers
+@inject IOrderManager Orders
+
+<PageTitle>Customers — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Relationships</span>
+        <h1 style="font-size:2.3rem">Customers</h1>
+        <p class="muted">Everyone who has shopped online or at the counter.</p>
+    </div>
+    <button class="btn" @onclick="() => OpenEditor(null)">+ New customer</button>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-card"><div class="s-label">Customers</div><div class="s-value">@_all.Count</div><div class="s-meta">Registered profiles</div></div>
+    <div class="stat-card accent"><div class="s-label">Orders</div><div class="s-value">@_orders.Count</div><div class="s-meta">Online + counter</div></div>
+    <div class="stat-card gold"><div class="s-label">Lifetime value</div><div class="s-value">৳@_orders.Sum(o => o.TotalAmount).ToString("N0")</div><div class="s-meta">Across all customers</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Customer directory</h2>
+        <div class="tools">
+            <input class="input" style="min-width:230px" placeholder="Search name, phone or email…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+    @if (_filtered.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">☺</div>No customers found.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>Customer</th><th>Contact</th><th>Location</th><th>Orders</th><th>Joined</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in _filtered)
+                    {
+                        var count = _orders.Count(o => o.CustomerId == c.Id);
+                        var value = _orders.Where(o => o.CustomerId == c.Id).Sum(o => o.TotalAmount);
+                        <tr>
+                            <td>
+                                <div class="cell-main">@c.FullName</div>
+                                <div class="cell-sub">@c.Notes</div>
+                            </td>
+                            <td>
+                                <div>@c.Phone</div>
+                                <div class="cell-sub">@c.Email</div>
+                            </td>
+                            <td>@c.City<div class="cell-sub">@c.Address</div></td>
+                            <td>@count<div class="cell-sub">৳@value.ToString("N0")</div></td>
+                            <td class="cell-sub">@c.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            <td><button class="btn btn-outline btn-sm" @onclick="() => OpenEditor(c)">Edit</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (_editing is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseEditor">
+        <div class="modal-card" @onclick:stopPropagation>
+            <h3>@(_editing.Id == 0 ? "New customer" : "Edit customer")</h3>
+            <div class="field-row">
+                <div class="field"><label>Full name *</label><input class="input" @bind="_editing.FullName" /></div>
+                <div class="field"><label>Phone *</label><input class="input" @bind="_editing.Phone" /></div>
+            </div>
+            <div class="field"><label>Email</label><input class="input" @bind="_editing.Email" /></div>
+            <div class="field"><label>Address</label><textarea class="textarea" @bind="_editing.Address"></textarea></div>
+            <div class="field-row">
+                <div class="field"><label>City</label><input class="input" @bind="_editing.City" /></div>
+                <div class="field"><label>Notes</label><input class="input" @bind="_editing.Notes" /></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" @onclick="CloseEditor">Cancel</button>
+                <button class="btn btn-sm" @onclick="Save">Save customer</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Customer> _all = new();
+    private List<Order> _orders = new();
+    private Customer? _editing;
+    private string _search = "";
+    private string? _message;
+    private bool _error;
+
+    private List<Customer> _filtered => _all.Where(c =>
+        string.IsNullOrWhiteSpace(_search)
+        || c.FullName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || c.Phone.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || c.Email.Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _all = await Customers.GetAllAsync();
+        _orders = await Orders.GetAllAsync();
+    }
+
+    private void OpenEditor(Customer? c)
+    {
+        _editing = c is null
+            ? new Customer()
+            : new Customer
+            {
+                Id = c.Id,
+                FullName = c.FullName,
+                Phone = c.Phone,
+                Email = c.Email,
+                Address = c.Address,
+                City = c.City,
+                Notes = c.Notes
+            };
+    }
+
+    private void CloseEditor() => _editing = null;
+
+    private async Task Save()
+    {
+        if (_editing is null) return;
+        if (_editing.Id == 0)
+        {
+            var (created, err) = await Customers.CreateAsync(_editing);
+            _error = created is null;
+            _message = created is null ? err : "Customer added.";
+        }
+        else
+        {
+            var (ok, err) = await Customers.UpdateAsync(_editing);
+            _error = !ok;
+            _message = ok ? "Customer saved." : err;
+        }
+        _editing = null;
+        await LoadAsync();
+    }
+}

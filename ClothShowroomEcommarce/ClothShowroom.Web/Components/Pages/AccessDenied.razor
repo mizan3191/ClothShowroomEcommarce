@@ -1,9 +1,52 @@
 @page "/access-denied"
+@layout EmptyLayout
 @attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthStateProvider
 
-<div class="auth-card card">
-    <h1>Access Denied</h1>
-    <p>Your account does not have permission to open this page.</p>
-    <a class="btn" href="/">Return Home</a>
+<PageTitle>Access denied — Clothique Staff</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-visual">
+        <img src="/images/formal-shirt.svg" alt="Clothique showroom" />
+        <div class="auth-quote">
+            <span class="eyebrow" style="color:var(--gold-soft)">Restricted</span>
+            <h2>This area is for showroom staff.</h2>
+            <p>Your account does not have permission to open this workspace page.</p>
+        </div>
+    </div>
+    <div class="auth-panel">
+        <div class="auth-card">
+            <span class="eyebrow">Access denied</span>
+            <h1>Not available</h1>
+            <p class="sub">Your account does not have access to this page. Ask an administrator to update your page permissions, or continue with another account.</p>
+            <a class="btn btn-block" href="/login">Sign in with another account</a>
+            @if (WorkspaceUrl != "/")
+            {
+                <a class="btn btn-outline btn-block" href="@WorkspaceUrl" style="margin-top:10px">Back to workspace</a>
+            }
+            <a class="btn btn-ghost btn-block" href="/" style="margin-top:6px">Return to storefront</a>
+        </div>
+    </div>
 </div>
+
+@code {
+    private string WorkspaceUrl { get; set; } = "/";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated != true) return;
+
+        if (state.User.IsInRole("Admin") || state.User.HasClaim(StaffPages.ClaimType, StaffPages.All))
+        {
+            WorkspaceUrl = "/admin";
+            return;
+        }
+
+        var granted = state.User.FindAll(StaffPages.ClaimType).Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var landing = StaffPages.Definitions.FirstOrDefault(d => !d.AdminOnly && granted.Contains(d.Key));
+        WorkspaceUrl = landing?.Path ?? "/";
+    }
+}

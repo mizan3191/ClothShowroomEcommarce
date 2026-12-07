@@ -2,6 +2,7 @@ using ClothShowroom.DataAccess;
 using ClothShowroom.DataAccess.DependencyInjection;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Web.Components;
+using ClothShowroom.Web.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -29,8 +30,14 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("Staff", policy => policy.RequireRole("Admin", "Manager"));
+    options.AddPolicy("Staff", policy => policy.RequireRole("Admin", "Manager", "Cashier"));
+    options.AddPolicy("PageAccess", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(PageAccessRequirement.Instance);
+    });
 });
+builder.Services.AddSingleton<IAuthorizationHandler, PageAccessHandler>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 
@@ -42,6 +49,7 @@ builder.Services.AddScoped(sp =>
 
 builder.Services.AddDataAccessManagers();
 builder.Services.AddScoped<CartService>();
+builder.Services.AddSingleton<ChatService>();
 builder.Services.AddScoped<InvoicePdfService>();
 
 builder.Services.AddDistributedMemoryCache();
@@ -76,8 +84,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode()
-    .RequireAuthorization();
+    .AddInteractiveServerRenderMode();
 
 app.MapGet("/api/invoice/{id:int}/pdf", async (int id, InvoicePdfService svc) =>
 {

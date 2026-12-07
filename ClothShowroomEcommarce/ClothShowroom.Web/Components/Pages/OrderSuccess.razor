@@ -1,0 +1,36 @@
+@page "/order-success/{Id:int}"
+@inject IOrderManager Orders
+
+<PageTitle>Order confirmed — Clothique</PageTitle>
+
+<div class="wrap success-page">
+    @if (_order is null)
+    {
+        <div class="empty-state"><div class="e-ico">◌</div><h3>Order not found</h3><p>We couldn't find that order.</p><a class="btn" href="/products">Back to shop</a></div>
+    }
+    else
+    {
+        <div class="success-card card">
+            <div class="success-mark">✓</div>
+            <span class="eyebrow">Order confirmed</span>
+            <h1>Thank you, @FirstName!</h1>
+            <p class="muted">Your order has been placed successfully. Our showroom team will contact you shortly to confirm delivery.</p>
+            <div class="order-number-chip">@_order.OrderNumber</div>
+            <div class="summary-row"><span>Total</span><span class="amount-strong">৳@_order.TotalAmount.ToString("N0")</span></div>
+            <div class="summary-row"><span>Paid</span><span>৳@_order.PaidAmount.ToString("N0")</span></div>
+            <div class="summary-row total"><span>Due on delivery</span><span>৳@_order.DueAmount.ToString("N0")</span></div>
+            <div class="success-actions">
+                <a class="btn" href="/track">Track this order</a>
+                <a class="btn btn-outline" href="/products">Continue shopping</a>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Order? _order;
+    private string FirstName => (_order?.ContactName ?? "there").Split(' ').FirstOrDefault() ?? "there";
+
+    protected override async Task OnInitializedAsync() => _order = await Orders.GetAsync(Id);
+}

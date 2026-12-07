@@ -1,0 +1,26 @@
+@page "/Error"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+
+<PageTitle>Something went wrong — Clothique</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-visual">
+        <img src="/images/embroidered-shawl.svg" alt="Clothique showroom" />
+        <div class="auth-quote">
+            <span class="eyebrow" style="color:var(--gold-soft)">A small hiccup</span>
+            <h2>Let's get you back to the collection.</h2>
+            <p>Something unexpected happened while loading this page. Your account and orders are safe.</p>
+        </div>
+    </div>
+    <div class="auth-panel">
+        <div class="auth-card">
+            <span class="eyebrow">Error</span>
+            <h1>Something went wrong</h1>
+            <p class="sub">Please try again, or return to the storefront and continue shopping.</p>
+            <a class="btn btn-block" href="/">Back to storefront</a>
+            <a class="btn btn-outline btn-block" href="/admin" style="margin-top:10px">Staff workspace</a>
+        </div>
+    </div>
+</div>

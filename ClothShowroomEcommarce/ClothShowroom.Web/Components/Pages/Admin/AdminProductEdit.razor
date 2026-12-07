@@ -1,0 +1,306 @@
+@page "/admin/products/new"
+@page "/admin/products/{Id:int}/edit"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IProductManager Products
+@inject ICategoryManager Categories
+
+<PageTitle>@(IsNew ? "New product" : "Edit product") — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <div class="breadcrumb" style="margin-bottom:10px">
+            <a href="/admin">Dashboard</a><span>/</span>
+            <a href="/admin/products">Products</a><span>/</span>
+            <span>@(IsNew ? "New" : "Edit")</span>
+        </div>
+        <h1 style="font-size:2.2rem">@(IsNew ? "New product" : _product.Name)</h1>
+        <p class="muted">@(IsNew ? "Add a product with pricing, imagery and variants." : "Update product details, pricing and stock.")</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/admin/products">Back to products</a>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="dash-grid" style="align-items:start">
+    <div class="panel">
+        <div class="panel-head"><h3>Product details</h3></div>
+        <div class="panel-body">
+            <div class="field-row">
+                <div class="field">
+                    <label>Product name *</label>
+                    <input class="input" @bind="_product.Name" placeholder="e.g. Premium Cotton Panjabi" />
+                </div>
+                <div class="field">
+                    <label>Category</label>
+                    <select class="select" @bind="_product.CategoryId">
+                        <option value="">Uncategorized</option>
+                        @foreach (var parent in _topCategories)
+                        {
+                            <optgroup label="@parent.Name">
+                                <option value="@parent.Id">@parent.Name (all)</option>
+                                @foreach (var ch in parent.Children.OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name))
+                                {
+                                    <option value="@ch.Id">@ch.Name</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="field-row">
+                <div class="field">
+                    <label>Brand</label>
+                    <input class="input" @bind="_product.Brand" placeholder="Clothique Signature" />
+                </div>
+                <div class="field">
+                    <label>Fabric</label>
+                    <input class="input" @bind="_product.Fabric" placeholder="100% Cotton" />
+                </div>
+            </div>
+            <div class="field">
+                <label>Description</label>
+                <textarea class="textarea" @bind="_product.Description" placeholder="Describe the fit, fabric and occasion."></textarea>
+            </div>
+            <div class="field-row">
+                <div class="field">
+                    <label>Base price (৳) *</label>
+                    <input class="input" type="number" step="1" min="0" @bind="_product.BasePrice" />
+                </div>
+                <div class="field">
+                    <label>Discount price (৳)</label>
+                    <input class="input" type="number" step="1" min="0" @bind="_discount" placeholder="Optional" />
+                </div>
+            </div>
+            <div class="field">
+                <label>Image URL</label>
+                <input class="input" @bind="_product.ImageUrl" placeholder="/images/cotton-panjabi.svg" />
+                <div class="small muted">Available: /images/cotton-panjabi.svg · formal-shirt.svg · denim-pant.svg · printed-kurti.svg · handloom-saree.svg · casual-tshirt.svg · kids-frock.svg · embroidered-shawl.svg</div>
+            </div>
+            <div style="display:flex;gap:22px;flex-wrap:wrap;margin:8px 0 18px">
+                <label style="display:flex;align-items:center;gap:9px;font-size:.85rem"><input type="checkbox" @bind="_product.IsFeatured" /> Featured on home</label>
+                <label style="display:flex;align-items:center;gap:9px;font-size:.85rem"><input type="checkbox" @bind="_product.IsActive" /> Active / visible</label>
+            </div>
+            <button class="btn" @onclick="SaveProduct">@(IsNew ? "Create product" : "Save product details")</button>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><h3>Preview</h3></div>
+        <div class="panel-body">
+            <div style="border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);aspect-ratio:4/4.7;background:var(--bg-soft)">
+                @if (!string.IsNullOrWhiteSpace(_product.ImageUrl))
+                {
+                    <img src="@_product.ImageUrl" alt="Preview" style="width:100%;height:100%;object-fit:cover" />
+                }
+                else
+                {
+                    <div style="display:grid;place-items:center;height:100%;color:var(--muted)">Image preview</div>
+                }
+            </div>
+            <div style="margin-top:14px">
+                <div class="p-cat">@(_categories.FirstOrDefault(c => c.Id == _product.CategoryId)?.Name ?? "Uncategorized")</div>
+                <div class="p-name" style="font-size:1.3rem;margin-top:4px">@(string.IsNullOrWhiteSpace(_product.Name) ? "Product name" : _product.Name)</div>
+                <div class="p-price">
+                    <strong>৳@((_discount is > 0 ? _discount.Value : _product.BasePrice).ToString("N0"))</strong>
+                    @if (_discount > 0 && _product.BasePrice > 0)
+                    {
+                        <s>৳@_product.BasePrice.ToString("N0")</s>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="panel" style="margin-top:20px">
+    <div class="panel-head">
+        <h3>Variants &amp; stock</h3>
+        <span class="badge">@_variants.Count variant(s)</span>
+    </div>
+    <div class="panel-body">
+        @if (IsNew)
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Size</th><th>Colour</th><th>SKU</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var v in _variants)
+                        {
+                            <tr>
+                                <td><input class="input" @bind="v.Size" placeholder="M" /></td>
+                                <td><input class="input" @bind="v.Color" placeholder="Navy" /></td>
+                                <td><input class="input" @bind="v.Sku" placeholder="Auto" /></td>
+                                <td><input class="input" type="number" @bind="v.Price" /></td>
+                                <td><input class="input" type="number" @bind="v.StockQuantity" /></td>
+                                <td><button class="btn btn-ghost btn-sm" @onclick="() => _variants.Remove(v)">Remove</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <button class="btn btn-outline btn-sm" style="margin-top:12px" @onclick="AddDraft">+ Add variant</button>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Size</th><th>Colour</th><th>SKU</th><th>Price</th><th>Stock</th><th>Low at</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var v in _existingVariants)
+                        {
+                            <tr>
+                                <td><input class="input" @bind="v.Size" /></td>
+                                <td><input class="input" @bind="v.Color" /></td>
+                                <td><input class="input" @bind="v.Sku" /></td>
+                                <td><input class="input" type="number" @bind="v.Price" /></td>
+                                <td><input class="input" type="number" @bind="v.StockQuantity" /></td>
+                                <td><input class="input" type="number" @bind="v.LowStockThreshold" /></td>
+                                <td>
+                                    <div class="row-actions">
+                                        <button class="btn btn-sm" @onclick="() => SaveVariant(v)">Save</button>
+                                        <button class="btn btn-ghost btn-sm" @onclick="() => DeleteVariant(v)">Delete</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="divider"></div>
+            <h4 style="font-family:var(--font-body);font-size:.9rem;margin-bottom:12px">Add a new variant</h4>
+            <div class="form-grid-3">
+                <div class="field"><label>Size</label><input class="input" @bind="_newVariant.Size" placeholder="L" /></div>
+                <div class="field"><label>Colour</label><input class="input" @bind="_newVariant.Color" placeholder="Black" /></div>
+                <div class="field"><label>SKU</label><input class="input" @bind="_newVariant.Sku" placeholder="Auto" /></div>
+            </div>
+            <div class="form-grid-3">
+                <div class="field"><label>Price</label><input class="input" type="number" @bind="_newVariant.Price" /></div>
+                <div class="field"><label>Stock</label><input class="input" type="number" @bind="_newVariant.StockQuantity" /></div>
+                <div class="field"><label>Low stock at</label><input class="input" type="number" @bind="_newVariant.LowStockThreshold" /></div>
+            </div>
+            <button class="btn btn-outline btn-sm" @onclick="AddVariant">+ Add variant</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Product _product = new() { IsActive = true };
+    private List<Category> _categories = new();
+    private List<ProductVariant> _existingVariants = new();
+    private List<ProductVariant> _variants = new();
+    private ProductVariant _newVariant = new() { StockQuantity = 0, LowStockThreshold = 5 };
+    private decimal? _discount;
+    private string? _message;
+    private bool _error;
+
+    private bool IsNew => Id is null;
+
+    private List<Category> _topCategories => _categories
+        .Where(c => c.ParentCategoryId is null)
+        .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
+        .ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _categories = await Categories.GetAllAsync();
+        _message = null;
+
+        if (Id is null)
+        {
+            _product = new Product { IsActive = true };
+            _variants = new List<ProductVariant> { new() { StockQuantity = 0, LowStockThreshold = 5 } };
+            _discount = null;
+            return;
+        }
+
+        var existing = await Products.GetAsync(Id.Value);
+        if (existing is null) return;
+        _product = existing;
+        _discount = existing.DiscountPrice;
+        _existingVariants = existing.Variants.ToList();
+    }
+
+    private void AddDraft() => _variants.Add(new ProductVariant { StockQuantity = 0, LowStockThreshold = 5 });
+
+    private async Task SaveProduct()
+    {
+        _message = null;
+        _product.DiscountPrice = _discount is > 0 ? _discount : null;
+
+        if (IsNew)
+        {
+            var (created, error) = await Products.CreateAsync(_product, _variants);
+            if (created is null) { _error = true; _message = error; return; }
+            _error = false;
+            _message = "Product created.";
+            _product = created;
+            _existingVariants = created.Variants.ToList();
+            _variants = new();
+            Id = created.Id;
+            return;
+        }
+
+        var (ok, err) = await Products.UpdateAsync(_product);
+        _error = !ok;
+        _message = ok ? "Product details saved." : err;
+        if (ok)
+        {
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null)
+            {
+                _product = refreshed;
+                _existingVariants = refreshed.Variants.ToList();
+            }
+        }
+    }
+
+    private async Task SaveVariant(ProductVariant v)
+    {
+        if (v.Price <= 0) v.Price = _product.DiscountPrice ?? _product.BasePrice;
+        if (string.IsNullOrWhiteSpace(v.Sku)) v.Sku = $"{_product.Slug}-{v.Size}-{v.Color}".Trim('-').ToUpperInvariant();
+        v.ProductId = _product.Id;
+        var (ok, err) = await Products.UpsertVariantAsync(v);
+        _error = !ok;
+        _message = ok ? "Variant saved." : err;
+        if (ok)
+        {
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null) _existingVariants = refreshed.Variants.ToList();
+        }
+    }
+
+    private async Task AddVariant()
+    {
+        _newVariant.ProductId = _product.Id;
+        if (_newVariant.Price <= 0) _newVariant.Price = _product.DiscountPrice ?? _product.BasePrice;
+        if (string.IsNullOrWhiteSpace(_newVariant.Sku))
+            _newVariant.Sku = $"{_product.Slug}-{_newVariant.Size}-{_newVariant.Color}".Trim('-').ToUpperInvariant();
+        var (ok, err) = await Products.UpsertVariantAsync(_newVariant);
+        _error = !ok;
+        _message = ok ? "Variant added." : err;
+        if (ok)
+        {
+            _newVariant = new ProductVariant { StockQuantity = 0, LowStockThreshold = 5 };
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null) _existingVariants = refreshed.Variants.ToList();
+        }
+    }
+
+    private async Task DeleteVariant(ProductVariant v)
+    {
+        var (ok, err) = await Products.DeleteVariantAsync(v.Id);
+        _error = !ok;
+        _message = ok ? "Variant removed." : err;
+        if (ok)
+        {
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null) _existingVariants = refreshed.Variants.ToList();
+        }
+    }
+}

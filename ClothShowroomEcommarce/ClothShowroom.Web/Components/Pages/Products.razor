@@ -1,21 +1,140 @@
-@page "/"
-@page "/products"
+﻿@page "/products"
+@page "/category/{CategorySlug}"
 @inject IProductManager ProductMgr
+@inject ICategoryManager Categories
 
-<h1>Products</h1>
-<div class="grid">
-@foreach (var p in _products)
-{
-    <div class="card product-card">
-        <img src="@p.ImageUrl" alt="@p.Name" />
-        <h3>@p.Name</h3>
-        <div class="price">৳@p.BasePrice.ToString("N0")</div>
-        <a class="btn" href="/product/@p.Id" style="display:inline-block;margin-top:10px;">View</a>
+<PageTitle>@(ActiveCategory is null ? "Shop" : ActiveCategory.Name) — Clothique</PageTitle>
+
+<div class="wrap">
+    <div class="page-head">
+        @if (ActiveParent is not null)
+        {
+            <span class="eyebrow"><a href="/category/@ActiveParent.Slug" style="color:inherit">@ActiveParent.Name</a> · Subcategory</span>
+        }
+        else
+        {
+            <span class="eyebrow">The collection</span>
+        }
+        <h1>@(ActiveCategory?.Name ?? "Shop all")</h1>
+        <p>@(ActiveCategory?.Description ?? "Curated clothing for men, women, kids and finishing accessories.")</p>
     </div>
-}
+
+    <div class="filter-bar">
+        <div class="chips">
+            <a class="@(CategorySlug is null ? "chip active" : "chip")" href="/products">All</a>
+            @foreach (var c in _topCategories)
+            {
+                <a class="@(IsPrimaryActive(c) ? "chip active" : "chip")" href="/category/@c.Slug">@c.Name</a>
+            }
+        </div>
+        <div class="filter-search">
+            <input class="input" placeholder="Search product, brand, fabric…" @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKey" />
+            <select class="select" @bind="_sort" @bind:after="OnSortChange" style="min-width:150px">
+                <option value="">Featured</option>
+                <option value="newest">Newest</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+                <option value="name">Name</option>
+            </select>
+        </div>
+    </div>
+
+    @if (_chipParent is not null && _chipChildren.Count > 0)
+    {
+        <div class="subchip-row">
+            <span class="subchip-label">@_chipParent.Name</span>
+            <div class="chips">
+                <a class="@(CategorySlug == _chipParent.Slug ? "chip active" : "chip")" href="/category/@_chipParent.Slug">All @_chipParent.NavLabel</a>
+                @foreach (var ch in _chipChildren)
+                {
+                    <a class="@(CategorySlug == ch.Slug ? "chip active" : "chip")" href="/category/@ch.Slug">@ch.Name</a>
+                }
+            </div>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <span class="results-count">@_products.Count product@(_products.Count == 1 ? "" : "s") found</span>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="empty-state"><div class="e-ico">◌</div><h3>Loading collection…</h3></div>
+    }
+    else if (_products.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="e-ico">⌕</div>
+            <h3>No products match your search</h3>
+            <p>Try a different keyword or browse another category.</p>
+            <a class="btn" href="/products">Reset filters</a>
+        </div>
+    }
+    else
+    {
+        <div class="product-grid">
+            @foreach (var p in _products)
+            {
+                <ProductCard Product="p" ShowCategory="true" />
+            }
+        </div>
+    }
+
+    <div style="height:40px"></div>
 </div>
 
 @code {
+    [Parameter] public string? CategorySlug { get; set; }
+
     private List<Product> _products = new();
-    protected override async Task OnInitializedAsync() => _products = await ProductMgr.GetAllAsync();
+    private List<Category> _categories = new();
+    private List<Category> _topCategories = new();
+    private Category? ActiveCategory;
+    private Category? ActiveParent;
+    private Category? _chipParent;
+    private List<Category> _chipChildren = new();
+    private string _search = "";
+    private string _sort = "";
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _search = "";
+        _sort = "";
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _categories = await Categories.GetAllAsync(activeOnly: true);
+        _topCategories = _categories.Where(c => c.ParentCategoryId is null).ToList();
+
+        ActiveCategory = _categories.FirstOrDefault(c => c.Slug == CategorySlug);
+        ActiveParent = ActiveCategory?.ParentCategoryId is int parentId
+            ? _categories.FirstOrDefault(c => c.Id == parentId)
+            : null;
+
+        _chipParent = ActiveParent ?? (ActiveCategory is not null && ActiveCategory.Children.Any(c => c.IsActive) ? ActiveCategory : null);
+        _chipChildren = _chipParent?.Children
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
+            .ToList() ?? new List<Category>();
+
+        _products = await ProductMgr.GetStorefrontAsync(CategorySlug, _search, _sort);
+    }
+
+    private bool IsPrimaryActive(Category c) =>
+        c.Slug == CategorySlug || (ActiveParent is not null && ActiveParent.Id == c.Id);
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LoadAsync();
+    }
+
+    private async Task OnSortChange()
+    {
+        await LoadAsync();
+    }
 }

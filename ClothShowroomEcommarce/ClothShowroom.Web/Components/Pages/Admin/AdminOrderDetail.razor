@@ -1,0 +1,219 @@
+@page "/admin/order/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@using System.Security.Claims
+@inject IOrderManager Orders
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Order — Clothique Staff</PageTitle>
+
+@if (_order is null)
+{
+    <div class="empty-state"><div class="e-ico">◌</div><h3>Order not found</h3><p>It may have been removed.</p><a class="btn" href="/admin/online-orders">Back to orders</a></div>
+}
+else
+{
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap">
+        <div>
+            <div class="breadcrumb" style="margin-bottom:10px">
+                <a href="/admin">Dashboard</a><span>/</span>
+                <a href="/admin/orders">Orders</a><span>/</span><span>@_order.OrderNumber</span>
+            </div>
+            <h1 style="font-size:2.2rem">@_order.OrderNumber</h1>
+            <p class="muted">@_order.CreatedAt.ToLocalTime().ToString("dd MMMM yyyy · hh:mm tt") · <span class="badge badge-@_order.Channel.ToString().ToLower()">@_order.Channel</span></p>
+        </div>
+        <div class="row-actions">
+            <a class="btn btn-outline btn-sm" href="/api/invoice/@_order.Id/pdf" target="_blank">Invoice PDF</a>
+            <a class="btn btn-sm" href="/admin/orders">All orders</a>
+        </div>
+    </div>
+
+    @if (_message is not null)
+    {
+        <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+    }
+
+    <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat-card"><div class="s-label">Order total</div><div class="s-value">৳@_order.TotalAmount.ToString("N0")</div><div class="s-meta">@_order.ItemCount items</div></div>
+        <div class="stat-card"><div class="s-label">Paid</div><div class="s-value">৳@_order.PaidAmount.ToString("N0")</div><div class="s-meta">@_order.PaymentState</div></div>
+        <div class="stat-card accent"><div class="s-label">Due</div><div class="s-value">৳@_order.DueAmount.ToString("N0")</div><div class="s-meta">@_order.Payments.Count payment(s)</div></div>
+        <div class="stat-card gold"><div class="s-label">Status</div><div class="s-value" style="font-size:1.3rem">@_order.Status</div><div class="s-meta">@_order.HandledBy</div></div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head"><h3>Items</h3><span class="badge">@_order.ItemCount</span></div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Product</th><th>Options</th><th>Price</th><th>Qty</th><th class="text-right">Line</th></tr></thead>
+                    <tbody>
+                        @foreach (var i in _order.Items)
+                        {
+                            <tr>
+                                <td>
+                                    <div style="display:flex;align-items:center;gap:10px">
+                                        <img class="table-thumb" src="@i.ImageUrl" alt="@i.ProductName" />
+                                        <div>
+                                            <div class="cell-main">@i.ProductName</div>
+                                            <div class="cell-sub">@i.Sku</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>@i.Options</td>
+                                <td>৳@i.UnitPrice.ToString("N0")</td>
+                                <td>@i.Quantity</td>
+                                <td class="text-right amount-strong">৳@i.LineTotal.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div style="padding:18px 20px;border-top:1px solid var(--line)">
+                <div class="summary-row"><span>Subtotal</span><span>৳@_order.Subtotal.ToString("N0")</span></div>
+                <div class="summary-row"><span>Delivery</span><span>৳@_order.DeliveryCharge.ToString("N0")</span></div>
+                <div class="summary-row"><span>Discount</span><span>− ৳@_order.Discount.ToString("N0")</span></div>
+                <div class="summary-row total"><span>Total</span><span>৳@_order.TotalAmount.ToString("N0")</span></div>
+            </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:18px">
+            <div class="panel">
+                <div class="panel-head"><h3>Customer</h3></div>
+                <div class="panel-body">
+                    <div class="cell-main" style="font-size:1.05rem">@_order.ContactName</div>
+                    <div class="cell-sub">@_order.ContactPhone</div>
+                    @if (!string.IsNullOrWhiteSpace(_order.Customer?.Email))
+                    {
+                        <div class="cell-sub">@_order.Customer!.Email</div>
+                    }
+                    <div class="divider"></div>
+                    <div class="small muted">Delivery address</div>
+                    <div style="font-size:.88rem">@_order.DeliveryAddress</div>
+                    <div style="font-size:.88rem">@_order.City</div>
+                    @if (!string.IsNullOrWhiteSpace(_order.Note))
+                    {
+                        <div class="divider"></div>
+                        <div class="small muted">Order note</div>
+                        <div style="font-size:.88rem">@_order.Note</div>
+                    }
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head"><h3>Update status</h3></div>
+                <div class="panel-body" style="display:flex;gap:8px;flex-wrap:wrap">
+                    @foreach (var s in Enum.GetValues<OrderStatus>())
+                    {
+                        <button class="chip @(_order.Status == s ? "active" : "")" @onclick="() => SetStatus(s)">@s</button>
+                    }
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head"><h3>Payments</h3><span class="badge badge-@_order.PaymentState.ToString().ToLower()">@_order.PaymentState</span></div>
+                <div class="panel-body">
+                    @if (_order.Payments.Count == 0)
+                    {
+                        <p class="muted small">No payments collected yet.</p>
+                    }
+                    else
+                    {
+                        <div class="list-mini">
+                            @foreach (var p in _order.Payments.OrderByDescending(p => p.PaidAt))
+                            {
+                                <div class="row">
+                                    <div>
+                                        <div class="l">৳@p.Amount.ToString("N0") · @p.Method</div>
+                                        <div class="s">@p.PaidAt.ToLocalTime().ToString("dd MMM yy hh:mm tt") · @p.CollectedBy@(string.IsNullOrWhiteSpace(p.Reference) ? "" : $" · {p.Reference}")</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (_order.DueAmount > 0)
+                    {
+                        <div class="divider"></div>
+                        <div class="field">
+                            <label>Collect amount</label>
+                            <input class="input" type="number" step="0.01" @bind="_amount" />
+                        </div>
+                        <div class="field-row">
+                            <div class="field">
+                                <label>Method</label>
+                                <select class="select" @bind="_method">
+                                    @foreach (var m in Enum.GetValues<PaymentMethod>())
+                                    {
+                                        <option value="@m">@m</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Reference</label>
+                                <input class="input" @bind="_reference" placeholder="Txn / receipt no." />
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label>Note</label>
+                            <input class="input" @bind="_note" placeholder="Optional note" />
+                        </div>
+                        <button class="btn btn-block" @onclick="Collect" disabled="@_busy">Collect payment</button>
+                    }
+                    else
+                    {
+                        <div class="form-success" style="margin-top:12px">This order is fully paid.</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Order? _order;
+    private decimal _amount;
+    private PaymentMethod _method = PaymentMethod.Cash;
+    private string _reference = "";
+    private string _note = "";
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _order = await Orders.GetAsync(Id);
+        _amount = _order?.DueAmount ?? 0;
+    }
+
+    private async Task SetStatus(OrderStatus status)
+    {
+        var (ok, err) = await Orders.UpdateStatusAsync(Id, status);
+        _error = !ok;
+        _message = ok ? $"Status updated to {status}." : err;
+        await LoadAsync();
+    }
+
+    private async Task Collect()
+    {
+        if (_order is null) return;
+        _busy = true;
+        try
+        {
+            var state = await AuthState.GetAuthenticationStateAsync();
+            var by = state.User.FindFirst(ClaimTypes.GivenName)?.Value ?? state.User.Identity?.Name ?? "staff";
+            var (ok, err) = await Orders.CollectPaymentAsync(Id, _amount, _method, by, _reference, _note);
+            _error = !ok;
+            _message = ok ? $"Payment of ৳{_amount:N0} recorded." : err;
+            if (ok)
+            {
+                _reference = "";
+                _note = "";
+                await LoadAsync();
+            }
+        }
+        finally { _busy = false; }
+    }
+}

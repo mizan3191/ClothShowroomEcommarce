@@ -1,58 +1,210 @@
-@page "/product/{Id:int}"
-@inject IProductManager ProductMgr
+@page "/product/{Slug}"
+@inject IProductManager Products
+@inject ICategoryManager Categories
 @inject CartService Cart
 @inject NavigationManager Nav
 
-@if (_product is null) { <p>Loading...</p> }
-else
-{
-    <div class="card">
-        <img src="@_product.ImageUrl" alt="@_product.Name" style="width:100%;max-height:400px;object-fit:contain;" />
-        <h1>@_product.Name</h1>
-        <p>@_product.Description</p>
-        <div class="field">
-            <label>Variant</label>
-            <select class="input" @bind="_selectedVariantId">
-                @foreach (var v in _product.Variants)
+<PageTitle>@(_product?.Name ?? "Product") — Clothique</PageTitle>
+
+<div class="wrap">
+    @if (_product is null)
+    {
+        <div class="empty-state" style="margin:40px 0">
+            <div class="e-ico">◌</div>
+            <h3>Product not found</h3>
+            <p>This piece may no longer be available.</p>
+            <a class="btn" href="/products">Back to shop</a>
+        </div>
+    }
+    else
+    {
+        <div class="breadcrumb" style="padding-top:24px">
+            <a href="/">Home</a><span>/</span>
+            <a href="/products">Shop</a><span>/</span>
+            @if (_product.Category is not null)
+            {
+                @if (_product.Category.ParentCategory is not null)
                 {
-                    <option value="@v.Id">@v.Size / @v.Color - ৳@v.Price (stock @v.StockQuantity)</option>
+                    <a href="/category/@_product.Category.ParentCategory.Slug">@_product.Category.ParentCategory.Name</a><span>/</span>
                 }
-            </select>
+                <a href="/category/@_product.Category.Slug">@_product.Category.Name</a><span>/</span>
+            }
+            <span>@_product.Name</span>
         </div>
-        <div class="field">
-            <label>Quantity</label>
-            <InputNumber class="input" @bind-Value="_qty" />
+
+        <div class="detail-grid">
+            <div class="detail-media">
+                <img src="@_product.ImageUrl" alt="@_product.Name" />
+            </div>
+            <div class="detail-info">
+                @if (_product.Category is not null)
+                {
+                    <span class="eyebrow">
+                        @if (_product.Category.ParentCategory is not null)
+                        {
+                            <a href="/category/@_product.Category.ParentCategory.Slug" style="color:inherit">@_product.Category.ParentCategory.Name</a>
+                            <span> · </span>
+                        }
+                        <a href="/category/@_product.Category.Slug" style="color:inherit">@_product.Category.Name</a>
+                    </span>
+                }
+                <h1>@_product.Name</h1>
+                <div class="detail-price">
+                    <strong>৳@_product.EffectivePrice.ToString("N0")</strong>
+                    @if (_product.HasDiscount)
+                    {
+                        <s>৳@_product.BasePrice.ToString("N0")</s>
+                        <span class="badge badge-cancelled">Save ৳@((_product.BasePrice - _product.EffectivePrice).ToString("N0"))</span>
+                    }
+                </div>
+                <p class="detail-desc">@_product.Description</p>
+
+                <div class="spec-grid">
+                    <div class="spec"><span>Brand</span><strong>@(string.IsNullOrWhiteSpace(_product.Brand) ? "Clothique" : _product.Brand)</strong></div>
+                    <div class="spec"><span>Fabric</span><strong>@(string.IsNullOrWhiteSpace(_product.Fabric) ? "Premium blend" : _product.Fabric)</strong></div>
+                </div>
+
+                @if (_product.Variants.Count == 0)
+                {
+                    <div class="form-note">No variants available for this product yet.</div>
+                }
+                else
+                {
+                    <label class="variant-label">Choose size / colour</label>
+                    <div class="variant-options">
+                        @foreach (var v in _product.Variants.Where(v => v.IsActive))
+                        {
+                            <button class="@($"variant-chip {(_selected?.Id == v.Id ? "active" : "")}")"
+                                    disabled="@(v.StockQuantity <= 0)"
+                                    @onclick="() => Select(v)">
+                                @v.Size · @v.Color
+                            </button>
+                        }
+                    </div>
+
+                    @if (_selected is not null)
+                    {
+                        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+                            <div class="qty-control">
+                                <button @onclick="Decrease">−</button>
+                                <span>@_qty</span>
+                                <button @onclick="Increase">+</button>
+                            </div>
+                            <span class="stock-note @(_selected.StockQuantity <= 0 ? "out" : "")">
+                                @(_selected.StockQuantity <= 0 ? "Out of stock" : $"{_selected.StockQuantity} in stock · SKU {_selected.Sku}")
+                            </span>
+                        </div>
+
+                        <div class="buy-row">
+                            <button class="btn" @onclick="AddToCart" disabled="@(_selected.StockQuantity <= 0 || _qty < 1)">
+                                Add to cart
+                            </button>
+                            <button class="btn btn-outline" @onclick="BuyNow" disabled="@(_selected.StockQuantity <= 0)">
+                                Buy it now
+                            </button>
+                        </div>
+                    }
+                }
+
+                @if (_message is not null)
+                {
+                    <div class="form-success" style="margin-top:16px">@_message</div>
+                }
+
+                <div class="divider"></div>
+                <div style="display:flex;gap:22px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)">
+                    <span>✓ Cash on delivery available</span>
+                    <span>✓ 7-day size exchange</span>
+                    <span>✓ Showroom quality assured</span>
+                </div>
+            </div>
         </div>
-        <button class="btn" @onclick="AddToCart">Add to Cart</button>
-        @if (_msg is not null) { <div class="form-success">@_msg</div> }
-    </div>
-}
+
+        @if (_related.Count > 0)
+        {
+            <section class="section" style="padding-top:12px">
+                <div class="section-head">
+                    <div>
+                        <span class="eyebrow">You may also like</span>
+                        <h2>Complete the look</h2>
+                    </div>
+                    <a class="link-arrow" href="/products">Shop all</a>
+                </div>
+                <div class="product-grid">
+                    @foreach (var p in _related)
+                    {
+                        <ProductCard Product="p" ShowCategory="true" />
+                    }
+                </div>
+            </section>
+        }
+        <div style="height:30px"></div>
+    }
+</div>
 
 @code {
-    [Parameter] public int Id { get; set; }
-    private Product? _product;
-    private int _selectedVariantId;
-    private int _qty = 1;
-    private string? _msg;
+    [Parameter] public string Slug { get; set; } = "";
 
-    protected override async Task OnInitializedAsync()
+    private Product? _product;
+    private ProductVariant? _selected;
+    private List<Product> _related = new();
+    private int _qty = 1;
+    private string? _message;
+
+    protected override async Task OnParametersSetAsync()
     {
-        _product = await ProductMgr.GetAsync(Id);
-        if (_product?.Variants.Count > 0) _selectedVariantId = _product.Variants.First().Id;
+        _product = await Products.GetBySlugAsync(Slug);
+        _selected = _product?.Variants.Where(v => v.IsActive && v.StockQuantity > 0)
+            .OrderBy(v => v.Price).FirstOrDefault();
+        _qty = 1;
+        _message = null;
+        _related = new();
+        if (_product?.CategoryId is not null)
+        {
+            var catSlug = _product.Category?.ParentCategory?.Slug ?? _product.Category?.Slug;
+            var all = await Products.GetStorefrontAsync(catSlug);
+            _related = all.Where(p => p.Id != _product.Id).Take(4).ToList();
+        }
+    }
+
+    private void Select(ProductVariant v)
+    {
+        _selected = v;
+        _qty = Math.Min(Math.Max(1, _qty), Math.Max(1, v.StockQuantity));
+        _message = null;
+    }
+
+    private void Increase()
+    {
+        if (_selected is null) return;
+        _qty = Math.Min(_qty + 1, Math.Max(1, _selected.StockQuantity));
+    }
+
+    private void Decrease()
+    {
+        _qty = Math.Max(1, _qty - 1);
     }
 
     private void AddToCart()
     {
-        var v = _product?.Variants.FirstOrDefault(x => x.Id == _selectedVariantId);
-        if (v is null) return;
+        if (_product is null || _selected is null) return;
         Cart.Add(new CartLine
         {
-            ProductVariantId = v.Id,
-            ProductName = _product!.Name,
-            Options = $"{v.Size} / {v.Color}",
-            UnitPrice = v.Price,
-            Quantity = _qty
+            ProductVariantId = _selected.Id,
+            ProductId = _product.Id,
+            ProductName = _product.Name,
+            ImageUrl = _product.ImageUrl,
+            Options = $"{_selected.Size} / {_selected.Color}".Trim(' ', '/'),
+            UnitPrice = _selected.Price,
+            Quantity = _qty,
+            AvailableStock = _selected.StockQuantity
         });
-        _msg = "Added to cart.";
+        _message = $"{_qty} × {_product.Name} added to your cart.";
+    }
+
+    private void BuyNow()
+    {
+        AddToCart();
+        Nav.NavigateTo("/cart");
     }
 }

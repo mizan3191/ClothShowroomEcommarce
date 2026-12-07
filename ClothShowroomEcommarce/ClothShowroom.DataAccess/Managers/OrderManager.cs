@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Domain.Enums;
@@ -10,39 +11,71 @@ public class OrderManager : IOrderManager
     private readonly AppDbContext _db;
     public OrderManager(AppDbContext db) => _db = db;
 
-    public async Task<(Order? Order, string? Error)> CreateAsync(int customerId, List<(int VariantId, int Quantity)> lines, string collectedBy)
+    public async Task<(Order? Order, string? Error)> PlaceAsync(PlaceOrderRequest request)
     {
-        if (lines.Count == 0) return (null, "Cart empty.");
-        var customer = await _db.Customers.FindAsync(customerId);
-        if (customer is null) return (null, "Customer not found.");
+        if (request.Lines.Count == 0) return (null, "Cart is empty.");
+        if (request.Lines.Any(l => l.Quantity <= 0)) return (null, "Invalid quantity.");
 
         await using var tx = await _db.Database.BeginTransactionAsync();
         try
         {
-            var order = new Order { CustomerId = customerId, Status = OrderStatus.Pending };
-            decimal total = 0;
-            foreach (var (variantId, qty) in lines)
+            var variantIds = request.Lines.Select(l => l.VariantId).Distinct().ToList();
+            var variants = await _db.ProductVariants
+                .Include(v => v.Product)
+                .Where(v => variantIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id);
+
+            if (variants.Count != variantIds.Count) return (null, "One or more items are no longer available.");
+
+            var customer = await ResolveCustomerAsync(request);
+            if (customer is null) return (null, "Customer details are required.");
+
+            var order = new Order
             {
-                if (qty <= 0) return (null, "Invalid quantity.");
-                var v = await _db.ProductVariants.Include(x => x.Product).FirstOrDefaultAsync(x => x.Id == variantId);
-                if (v is null) return (null, "Variant not found.");
-                if (v.StockQuantity < qty) return (null, $"Insufficient stock for {v.Product?.Name}.");
-                var updated = await _db.ProductVariants.Where(x => x.Id == variantId && x.StockQuantity >= qty)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.StockQuantity, x => x.StockQuantity - qty));
-                if (updated != 1) return (null, "Stock changed. Please review cart.");
+                OrderNumber = await NextOrderNumberAsync(),
+                CustomerId = customer.Id,
+                Channel = request.Channel,
+                Status = OrderStatus.Pending,
+                CreatedAt = DateTime.UtcNow,
+                ContactName = request.CustomerName.Trim(),
+                ContactPhone = request.Phone.Trim(),
+                DeliveryAddress = request.Address.Trim(),
+                City = request.City.Trim(),
+                Note = request.Note.Trim(),
+                HandledBy = request.HandledBy.Trim(),
+                DeliveryCharge = Math.Max(0, request.DeliveryCharge),
+                Discount = Math.Max(0, request.Discount),
+            };
+
+            decimal subtotal = 0;
+            foreach (var line in request.Lines)
+            {
+                var v = variants[line.VariantId];
+                if (v.StockQuantity < line.Quantity)
+                    return (null, $"Insufficient stock for {v.Product?.Name} ({v.Size}/{v.Color}).");
+
+                var updated = await _db.ProductVariants
+                    .Where(x => x.Id == v.Id && x.StockQuantity >= line.Quantity)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.StockQuantity, x => x.StockQuantity - line.Quantity));
+                if (updated != 1) return (null, "Stock changed. Please review your cart.");
+
                 var item = new OrderItem
                 {
-                    ProductVariantId = variantId,
+                    ProductVariantId = v.Id,
                     ProductName = v.Product?.Name ?? "",
                     Sku = v.Sku,
-                    Options = $"{v.Size} / {v.Color}",
+                    Options = $"{v.Size} / {v.Color}".Trim(' ', '/'),
+                    ImageUrl = v.Product?.ImageUrl ?? "",
                     UnitPrice = v.Price,
-                    Quantity = qty
+                    Quantity = line.Quantity
                 };
                 order.Items.Add(item);
-                total += item.LineTotal;
+                subtotal += item.LineTotal;
             }
-            order.TotalAmount = total;
+
+            order.Subtotal = subtotal;
+            order.TotalAmount = Math.Max(0, subtotal + order.DeliveryCharge - order.Discount);
+
             _db.Orders.Add(order);
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -51,27 +84,62 @@ public class OrderManager : IOrderManager
         catch (DbUpdateException)
         {
             await tx.RollbackAsync();
-            return (null, "Order could not be completed.");
+            return (null, "Order could not be completed. Please try again.");
         }
     }
 
-    public Task<List<Order>> GetAllAsync() =>
-        _db.Orders.Include(o => o.Customer).Include(o => o.Items).Include(o => o.Payments)
-            .AsNoTracking().OrderByDescending(o => o.CreatedAt).ToListAsync();
+    public Task<List<Order>> GetAllAsync(OrderChannel? channel = null, OrderStatus? status = null, string? search = null)
+    {
+        var q = _db.Orders
+            .Include(o => o.Customer)
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (channel.HasValue) q = q.Where(o => o.Channel == channel.Value);
+        if (status.HasValue) q = q.Where(o => o.Status == status.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            q = q.Where(o =>
+                o.OrderNumber.Contains(term) ||
+                o.ContactName.Contains(term) ||
+                o.ContactPhone.Contains(term) ||
+                (o.Customer != null && o.Customer.FullName.Contains(term)));
+        }
+
+        return q.OrderByDescending(o => o.CreatedAt).ToListAsync();
+    }
 
     public Task<Order?> GetAsync(int id) =>
         _db.Orders.Include(o => o.Customer).Include(o => o.Items).Include(o => o.Payments)
             .AsNoTracking().FirstOrDefaultAsync(o => o.Id == id);
 
-    public async Task<(bool Ok, string? Error)> CollectPaymentAsync(int orderId, decimal amount, PaymentMethod method, string collectedBy, string note)
+    public async Task<(bool Ok, string? Error)> CollectPaymentAsync(
+        int orderId, decimal amount, PaymentMethod method, string collectedBy, string reference, string note)
     {
         if (amount <= 0) return (false, "Amount must be positive.");
         var order = await _db.Orders.Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null) return (false, "Order not found.");
+
         var paid = order.Payments.Sum(p => p.Amount);
-        if (paid + amount > order.TotalAmount) return (false, "Payment exceeds total.");
-        _db.Payments.Add(new Payment { OrderId = orderId, Amount = amount, Method = method, CollectedBy = collectedBy, Note = note });
-        if (paid + amount >= order.TotalAmount) order.Status = OrderStatus.Paid;
+        if (paid + amount > order.TotalAmount) return (false, "Payment exceeds the order total.");
+
+        _db.Payments.Add(new Payment
+        {
+            OrderId = orderId,
+            Amount = amount,
+            Method = method,
+            PaidAt = DateTime.UtcNow,
+            CollectedBy = collectedBy,
+            Reference = reference ?? "",
+            Note = note ?? ""
+        });
+
+        if (paid + amount >= order.TotalAmount && order.Status == OrderStatus.Pending)
+            order.Status = OrderStatus.Confirmed;
+
         await _db.SaveChangesAsync();
         return (true, null);
     }
@@ -81,7 +149,61 @@ public class OrderManager : IOrderManager
         var order = await _db.Orders.FindAsync(orderId);
         if (order is null) return (false, "Order not found.");
         order.Status = status;
+        order.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return (true, null);
+    }
+
+    private async Task<Customer?> ResolveCustomerAsync(PlaceOrderRequest request)
+    {
+        if (request.CustomerId is > 0)
+        {
+            var existing = await _db.Customers.FindAsync(request.CustomerId.Value);
+            if (existing is not null) return existing;
+        }
+
+        var phone = (request.Phone ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(request.CustomerName) && string.IsNullOrWhiteSpace(phone))
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(phone))
+        {
+            var byPhone = await _db.Customers.FirstOrDefaultAsync(c => c.Phone == phone);
+            if (byPhone is not null)
+            {
+                if (string.IsNullOrWhiteSpace(byPhone.FullName) && !string.IsNullOrWhiteSpace(request.CustomerName))
+                    byPhone.FullName = request.CustomerName.Trim();
+                if (!string.IsNullOrWhiteSpace(request.Address)) byPhone.Address = request.Address.Trim();
+                if (!string.IsNullOrWhiteSpace(request.City)) byPhone.City = request.City.Trim();
+                if (!string.IsNullOrWhiteSpace(request.Email)) byPhone.Email = request.Email.Trim();
+                return byPhone;
+            }
+        }
+
+        var customer = new Customer
+        {
+            FullName = string.IsNullOrWhiteSpace(request.CustomerName) ? "Walk-in Customer" : request.CustomerName.Trim(),
+            Phone = phone,
+            Email = request.Email?.Trim() ?? "",
+            Address = request.Address?.Trim() ?? "",
+            City = request.City?.Trim() ?? "",
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.Customers.Add(customer);
+        await _db.SaveChangesAsync();
+        return customer;
+    }
+
+    private async Task<string> NextOrderNumberAsync()
+    {
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+        var count = await _db.Orders.CountAsync(o => o.CreatedAt >= today && o.CreatedAt < tomorrow);
+        var prefix = $"CS-{today:yyyyMMdd}";
+        var candidate = $"{prefix}-{(count + 1):D4}";
+        var guard = 0;
+        while (await _db.Orders.AnyAsync(o => o.OrderNumber == candidate) && guard++ < 100)
+            candidate = $"{prefix}-{(count + 1 + guard):D4}";
+        return candidate;
     }
 }

@@ -1,35 +1,154 @@
 @page "/checkout"
-@inject CartService CartSvc
-@inject ICustomerManager CustomerMgr
-@inject IOrderManager OrderMgr
+@inject CartService Cart
+@inject IOrderManager Orders
 @inject NavigationManager Nav
 
-<h1>Checkout</h1>
-@if (!CartSvc.Lines.Any()) { <p>Cart empty.</p> }
-else
-{
-    <div class="card">
-        <div class="field"><label>Name</label><InputText class="input" @bind-Value="_name" /></div>
-        <div class="field"><label>Phone</label><InputText class="input" @bind-Value="_phone" /></div>
-        <div class="field"><label>Email</label><InputText class="input" @bind-Value="_email" /></div>
-        <div class="field"><label>Address</label><InputText class="input" @bind-Value="_address" /></div>
-        <h3>Total: ৳@CartSvc.Total.ToString("N0")</h3>
-        <button class="btn" @onclick="Place">Place Order</button>
-        @if (_error is not null) { <div class="form-error">@_error</div> }
+<PageTitle>Checkout — Clothique</PageTitle>
+
+<div class="wrap">
+    <div class="page-head">
+        <span class="eyebrow">Secure checkout</span>
+        <h1>Delivery details</h1>
+        <p>Tell us where to send your order. Cash on delivery available across Bangladesh.</p>
     </div>
-}
+
+    @if (Cart.IsEmpty)
+    {
+        <div class="empty-state" style="margin-bottom:40px">
+            <div class="e-ico">🛍</div>
+            <h3>Your cart is empty</h3>
+            <p>Add products before checking out.</p>
+            <a class="btn" href="/products">Browse the collection</a>
+        </div>
+    }
+    else
+    {
+        <div class="checkout-grid">
+            <div class="form-card card">
+                <h3>Contact &amp; address</h3>
+                <div class="field-row">
+                    <div class="field">
+                        <label>Full name *</label>
+                        <input class="input" @bind="_name" placeholder="e.g. Rahim Uddin" />
+                    </div>
+                    <div class="field">
+                        <label>Phone *</label>
+                        <input class="input" @bind="_phone" placeholder="01XXXXXXXXX" />
+                    </div>
+                </div>
+                <div class="field">
+                    <label>Email (optional)</label>
+                    <input class="input" type="email" @bind="_email" placeholder="you@example.com" />
+                </div>
+                <div class="field">
+                    <label>Delivery address *</label>
+                    <textarea class="textarea" @bind="_address" placeholder="House, road, area"></textarea>
+                </div>
+                <div class="field-row">
+                    <div class="field">
+                        <label>City *</label>
+                        <input class="input" @bind="_city" placeholder="Dhaka" />
+                    </div>
+                    <div class="field">
+                        <label>Delivery zone</label>
+                        <select class="select" @bind="_zone">
+                            <option value="inside">Inside Dhaka (৳60)</option>
+                            <option value="outside">Outside Dhaka (৳120)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label>Order note (optional)</label>
+                    <textarea class="textarea" @bind="_note" placeholder="Any special instruction for delivery or tailoring"></textarea>
+                </div>
+
+                @if (_error is not null)
+                {
+                    <div class="form-error">@_error</div>
+                }
+
+                <button class="btn btn-block" @onclick="PlaceOrder" disabled="@_placing">
+                    @(_placing ? "Placing order…" : $"Place order · ৳{GrandTotal:N0}")
+                </button>
+                <p class="small muted" style="margin-top:12px;text-align:center">By placing this order you agree to our showroom exchange policy.</p>
+            </div>
+
+            <div class="summary-card card">
+                <h3>@Cart.Count item@(Cart.Count == 1 ? "" : "s")</h3>
+                <div class="order-lines">
+                    @foreach (var line in Cart.Lines)
+                    {
+                        <div class="order-line">
+                            <div class="thumb"><img src="@line.ImageUrl" alt="@line.ProductName" /></div>
+                            <div class="meta">
+                                <strong>@line.ProductName</strong>
+                                <span>@line.Options · Qty @line.Quantity</span>
+                            </div>
+                            <div class="amount-strong">৳@line.LineTotal.ToString("N0")</div>
+                        </div>
+                    }
+                </div>
+                <div class="summary-row"><span>Subtotal</span><span>৳@Cart.Total.ToString("N0")</span></div>
+                <div class="summary-row"><span>Delivery</span><span>@(DeliveryCharge == 0 ? "Free" : $"৳{DeliveryCharge:N0}")</span></div>
+                <div class="summary-row total"><span>Total</span><span>৳@GrandTotal.ToString("N0")</span></div>
+                <a class="btn btn-ghost" href="/cart" style="margin-top:10px">Edit cart</a>
+            </div>
+        </div>
+    }
+</div>
 
 @code {
-    private string _name="",_phone="",_email="",_address="";
+    private string _name = "", _phone = "", _email = "", _address = "", _city = "Dhaka", _zone = "inside", _note = "";
     private string? _error;
-    private async Task Place()
+    private bool _placing;
+
+    private decimal DeliveryCharge => _zone == "outside" ? 120 : (Cart.Total >= 2000 ? 0 : 60);
+    private decimal GrandTotal => Cart.Total + DeliveryCharge;
+
+    private async Task PlaceOrder()
     {
-        var (cust,err)=await CustomerMgr.CreateAsync(new Customer{FullName=_name,Phone=_phone,Email=_email,Address=_address});
-        if (cust is null){_error=err;return;}
-        var lines=CartSvc.Lines.Select(l=>(l.ProductVariantId,l.Quantity)).ToList();
-        var (order,oerr)=await OrderMgr.CreateAsync(cust.Id,lines,"web");
-        if (order is null){_error=oerr;return;}
-        CartSvc.Clear();
-        Nav.NavigateTo($"/order/{order.Id}",forceLoad:true);
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_phone) || string.IsNullOrWhiteSpace(_address) || string.IsNullOrWhiteSpace(_city))
+        {
+            _error = "Name, phone, address and city are required.";
+            return;
+        }
+        if (Cart.IsEmpty)
+        {
+            _error = "Your cart is empty.";
+            return;
+        }
+
+        _placing = true;
+        try
+        {
+            var request = new PlaceOrderRequest
+            {
+                CustomerName = _name,
+                Phone = _phone,
+                Email = _email,
+                Address = _address,
+                City = _city,
+                Note = _note,
+                Channel = OrderChannel.Online,
+                HandledBy = "Online Store",
+                DeliveryCharge = DeliveryCharge,
+                Lines = Cart.Lines.Select(l => new PlaceOrderLine { VariantId = l.ProductVariantId, Quantity = l.Quantity }).ToList()
+            };
+
+            var (order, error) = await Orders.PlaceAsync(request);
+            if (order is null)
+            {
+                _error = error ?? "Order could not be placed.";
+                return;
+            }
+
+            Cart.Clear();
+            Nav.NavigateTo($"/order-success/{order.Id}");
+        }
+        finally
+        {
+            _placing = false;
+        }
     }
 }

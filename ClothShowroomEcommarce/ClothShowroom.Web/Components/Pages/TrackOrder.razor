@@ -1,0 +1,79 @@
+@page "/track"
+@inject IOrderManager Orders
+
+<PageTitle>Track order — Clothique</PageTitle>
+
+<div class="wrap">
+    <div class="page-head">
+        <span class="eyebrow">Order tracking</span>
+        <h1>Where is my order?</h1>
+        <p>Enter your order number or the phone number used at checkout.</p>
+    </div>
+
+    <div class="card form-card" style="max-width:620px;margin-bottom:26px">
+        <div class="inline-form">
+            <div class="field" style="flex:1">
+                <label>Order number or phone</label>
+                <input class="input" @bind="_query" @onkeyup="OnKey" placeholder="CS-20261207-0001 or 01XXXXXXXXX" />
+            </div>
+            <button class="btn" @onclick="Search" disabled="@_searching">Track order</button>
+        </div>
+        @if (_searched && _results.Count == 0)
+        {
+            <div class="form-error" style="margin-top:14px">No orders found. Please check the number and try again.</div>
+        }
+    </div>
+
+    @if (_results.Count > 0)
+    {
+        <div class="data-card" style="margin-bottom:40px">
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Order</th><th>Placed</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in _results)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="cell-main">@o.OrderNumber</div>
+                                    <div class="cell-sub">@o.ContactName</div>
+                                </td>
+                                <td>@o.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                                <td>@o.ItemCount item@(o.ItemCount == 1 ? "" : "s")</td>
+                                <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
+                                <td><span class="badge badge-@o.PaymentState.ToString().ToLower()">@o.PaymentState</span></td>
+                                <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private string _query = "";
+    private List<Order> _results = new();
+    private bool _searched;
+    private bool _searching;
+
+    private async Task Search()
+    {
+        if (string.IsNullOrWhiteSpace(_query)) { _results = new(); _searched = true; return; }
+        _searching = true;
+        try
+        {
+            _results = await Orders.GetAllAsync(search: _query.Trim());
+            _searched = true;
+        }
+        finally { _searching = false; }
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Search();
+    }
+}

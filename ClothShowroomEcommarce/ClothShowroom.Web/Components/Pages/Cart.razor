@@ -1,27 +1,75 @@
-@page "/cart"
+﻿@page "/cart"
 @inject CartService CartSvc
 @inject NavigationManager Nav
 
-<h1>Cart</h1>
-@if (!CartSvc.Lines.Any()) { <p>Your cart is empty.</p> }
-else
-{
-    <table class="table">
-        <thead><tr><th>Product</th><th>Options</th><th>Price</th><th>Qty</th><th>Line</th><th></th></tr></thead>
-        <tbody>
-        @foreach (var l in CartSvc.Lines)
-        {
-            <tr>
-                <td>@l.ProductName</td>
-                <td>@l.Options</td>
-                <td>৳@l.UnitPrice.ToString("N0")</td>
-                <td>@l.Quantity</td>
-                <td>৳@l.LineTotal.ToString("N0")</td>
-                <td><button class="btn btn-secondary" @onclick="() => CartSvc.Remove(l.ProductVariantId)">Remove</button></td>
-            </tr>
-        }
-        </tbody>
-    </table>
-    <h2>Total: ৳@CartSvc.Total.ToString("N0")</h2>
-    <a class="btn" href="/checkout">Checkout</a>
+<PageTitle>Cart — Clothique</PageTitle>
+
+<div class="wrap">
+    <div class="page-head">
+        <span class="eyebrow">Shopping bag</span>
+        <h1>Your cart</h1>
+        <p>@CartSvc.Count item@(CartSvc.Count == 1 ? "" : "s") ready for checkout.</p>
+    </div>
+
+    @if (CartSvc.IsEmpty)
+    {
+        <div class="empty-state" style="margin-bottom:40px">
+            <div class="e-ico">🛍</div>
+            <h3>Your cart is empty</h3>
+            <p>Add a few pieces from the collection to get started.</p>
+            <a class="btn" href="/products">Browse the collection</a>
+        </div>
+    }
+    else
+    {
+        <div class="cart-layout">
+            <div class="cart-list">
+                @foreach (var line in CartSvc.Lines.ToList())
+                {
+                    <div class="cart-row">
+                        <div class="cart-thumb">
+                            <img src="@line.ImageUrl" alt="@line.ProductName" />
+                        </div>
+                        <div class="cart-info">
+                            <h3>@line.ProductName</h3>
+                            <div class="opts">@line.Options</div>
+                            <div class="opts">৳@line.UnitPrice.ToString("N0") each</div>
+                            <div style="display:flex;align-items:center;gap:14px;margin-top:10px">
+                                <div class="qty-control">
+                                    <button @onclick="() => Change(line, -1)">−</button>
+                                    <span>@line.Quantity</span>
+                                    <button @onclick="() => Change(line, 1)">+</button>
+                                </div>
+                                <button class="link-danger" @onclick="() => CartSvc.Remove(line.ProductVariantId)">Remove</button>
+                            </div>
+                        </div>
+                        <div class="cart-line-total">৳@line.LineTotal.ToString("N0")</div>
+                    </div>
+                }
+            </div>
+
+            <div class="summary-card card">
+                <h3>Order summary</h3>
+                <div class="summary-row"><span>Subtotal</span><span>৳@CartSvc.Total.ToString("N0")</span></div>
+                <div class="summary-row"><span>Delivery</span><span>@(Delivery == 0 ? "Free" : $"৳{Delivery:N0}")</span></div>
+                @if (Delivery > 0)
+                {
+                    <div class="summary-row" style="color:var(--gold);font-size:.8rem"><span>Add ৳@((2000 - CartSvc.Total).ToString("N0")) for free delivery</span><span></span></div>
+                }
+                <div class="summary-row total"><span>Total</span><span>৳@((CartSvc.Total + Delivery).ToString("N0"))</span></div>
+                <a class="btn" href="/checkout">Proceed to checkout</a>
+                <a class="btn btn-ghost" href="/products" style="margin-top:8px">Continue shopping</a>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private decimal Delivery => CartSvc.Total >= 2000 ? 0 : 60;
+
+    private void Change(CartLine line, int delta)
+    {
+        CartSvc.SetQuantity(line.ProductVariantId, line.Quantity + delta);
+    }
 }
+

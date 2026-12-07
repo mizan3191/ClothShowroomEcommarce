@@ -1,12 +1,20 @@
-namespace ClothShowroom.Domain.Enums;
+﻿namespace ClothShowroom.Domain.Enums;
 
 public enum OrderStatus
 {
     Pending,
-    Paid,
+    Confirmed,
+    Packed,
+    ReadyForPickup,
     Shipped,
     Delivered,
     Cancelled
+}
+
+public enum OrderChannel
+{
+    Online,
+    Counter
 }
 
 public enum PaymentMethod
@@ -15,4 +23,11 @@ public enum PaymentMethod
     Card,
     MobileBanking,
     BankTransfer
+}
+
+public enum PaymentStatus
+{
+    Unpaid,
+    Partial,
+    Paid
 }

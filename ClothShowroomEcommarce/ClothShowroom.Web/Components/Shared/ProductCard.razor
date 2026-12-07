@@ -1,0 +1,68 @@
+@inject CartService Cart
+@inject NavigationManager Nav
+
+<article class="p-card">
+    <div class="p-media">
+        <a href="/product/@Product.Slug">
+            <img src="@Product.ImageUrl" alt="@Product.Name" loading="lazy" />
+        </a>
+        @if (Product.HasDiscount)
+        {
+            <span class="p-badge sale">Sale</span>
+        }
+        else if (Product.IsFeatured)
+        {
+            <span class="p-badge">Featured</span>
+        }
+        <div class="p-quick">
+            <button class="btn btn-sm" @onclick="AddToCart" disabled="@(Product.TotalStock <= 0)">
+                @(Product.TotalStock <= 0 ? "Sold out" : "Add to cart")
+            </button>
+        </div>
+    </div>
+    <div class="p-body">
+        @if (ShowCategory && Product.Category is not null)
+        {
+            <span class="p-cat">@Product.Category.Name</span>
+        }
+        else if (!string.IsNullOrWhiteSpace(Product.Brand))
+        {
+            <span class="p-cat">@Product.Brand</span>
+        }
+        <a href="/product/@Product.Slug"><div class="p-name">@Product.Name</div></a>
+        <div class="p-price">
+            <strong>৳@Product.EffectivePrice.ToString("N0")</strong>
+            @if (Product.HasDiscount)
+            {
+                <s>৳@Product.BasePrice.ToString("N0")</s>
+            }
+        </div>
+        <div class="p-stock @(Product.TotalStock <= 0 ? "out" : "")">
+            @(Product.TotalStock <= 0 ? "Out of stock" : $"{Product.TotalStock} in stock")
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+    [Parameter] public bool ShowCategory { get; set; }
+
+    private void AddToCart()
+    {
+        var variant = Product.Variants.Where(v => v.IsActive && v.StockQuantity > 0)
+            .OrderBy(v => v.Price).FirstOrDefault();
+        if (variant is null) return;
+
+        Cart.Add(new CartLine
+        {
+            ProductVariantId = variant.Id,
+            ProductId = Product.Id,
+            ProductName = Product.Name,
+            ImageUrl = Product.ImageUrl,
+            Options = $"{variant.Size} / {variant.Color}".Trim(' ', '/'),
+            UnitPrice = variant.Price,
+            Quantity = 1,
+            AvailableStock = variant.StockQuantity
+        });
+    }
+}

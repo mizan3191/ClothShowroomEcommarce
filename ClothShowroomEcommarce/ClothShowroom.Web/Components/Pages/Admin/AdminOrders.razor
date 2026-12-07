@@ -1,0 +1,138 @@
+@page "/admin/orders"
+@page "/admin/online-orders"
+@page "/admin/counter-orders"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IOrderManager Orders
+@inject NavigationManager Nav
+
+<PageTitle>Orders — Clothique Staff</PageTitle>
+
+@{
+    var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0];
+    var channel = path.Contains("online-orders") ? OrderChannel.Online
+        : path.Contains("counter-orders") ? OrderChannel.Counter
+        : (OrderChannel?)null;
+    var heading = channel == OrderChannel.Online ? "Online orders" : channel == OrderChannel.Counter ? "Counter orders" : "All orders";
+    var sub = channel == OrderChannel.Online ? "Orders placed by customers from the storefront."
+        : channel == OrderChannel.Counter ? "Walk-in sales created at the showroom counter."
+        : "Every order across online and counter channels.";
+}
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Order management</span>
+        <h1 style="font-size:2.3rem">@heading</h1>
+        <p class="muted">@sub</p>
+    </div>
+    <div class="pill-tabs">
+        <a class="@(channel is null ? "active" : "")" href="/admin/orders">All</a>
+        <a class="@(channel == OrderChannel.Online ? "active" : "")" href="/admin/online-orders">Online</a>
+        <a class="@(channel == OrderChannel.Counter ? "active" : "")" href="/admin/counter-orders">Counter</a>
+    </div>
+</div>
+
+<div class="stat-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-card">
+        <div class="s-label">Orders listed</div>
+        <div class="s-value">@_orders.Count</div>
+        <div class="s-meta">@_orders.Sum(o => o.ItemCount) items total</div>
+    </div>
+    <div class="stat-card">
+        <div class="s-label">Order value</div>
+        <div class="s-value">৳@_orders.Sum(o => o.TotalAmount).ToString("N0")</div>
+        <div class="s-meta">Across the current filter</div>
+    </div>
+    <div class="stat-card accent">
+        <div class="s-label">Collected</div>
+        <div class="s-value">৳@_orders.Sum(o => o.PaidAmount).ToString("N0")</div>
+        <div class="s-meta">৳@_orders.Sum(o => o.DueAmount).ToString("N0") due</div>
+    </div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>@heading</h2>
+        <div class="tools">
+            <input class="input" style="min-width:230px" placeholder="Search order, name or phone…" @bind="_search" @bind:event="oninput" @onkeyup="OnKey" />
+            <select class="select" style="min-width:150px" @bind="_status" @bind:after="Reload">
+                <option value="">All statuses</option>
+                @foreach (var s in Enum.GetValues<OrderStatus>())
+                {
+                    <option value="@s">@s</option>
+                }
+            </select>
+            <button class="btn btn-outline btn-sm" @onclick="Reload">Refresh</button>
+            <a class="btn btn-sm" href="/admin/pos">New sale</a>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="table-empty"><div class="e-ico">◌</div>Loading orders…</div>
+    }
+    else if (_orders.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">◍</div><strong>No orders found</strong><p class="small">Try a different search or status filter.</p></div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Order</th><th>Customer</th><th>Channel</th><th>Items</th>
+                        <th>Total</th><th>Payment</th><th>Status</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in _orders)
+                    {
+                        <tr>
+                            <td>
+                                <a class="cell-main" href="/admin/order/@o.Id">@o.OrderNumber</a>
+                                <div class="cell-sub">@o.CreatedAt.ToLocalTime().ToString("dd MMM yyyy · hh:mm tt")</div>
+                            </td>
+                            <td>
+                                <div class="cell-main">@o.ContactName</div>
+                                <div class="cell-sub">@o.ContactPhone</div>
+                            </td>
+                            <td><span class="badge badge-@o.Channel.ToString().ToLower()">@o.Channel</span></td>
+                            <td>@o.ItemCount</td>
+                            <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
+                            <td><span class="badge badge-@o.PaymentState.ToString().ToLower()">@o.PaymentState</span></td>
+                            <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
+                            <td><a class="btn btn-outline btn-sm" href="/admin/order/@o.Id">Open</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Order> _orders = new();
+    private string _search = "";
+    private string _status = "";
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        _loading = true;
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0];
+        OrderChannel? channel = path.Contains("online-orders") ? OrderChannel.Online
+            : path.Contains("counter-orders") ? OrderChannel.Counter
+            : null;
+        OrderStatus? status = Enum.TryParse<OrderStatus>(_status, out var s) ? s : null;
+        _orders = await Orders.GetAllAsync(channel, status, _search);
+        _loading = false;
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Reload();
+    }
+}

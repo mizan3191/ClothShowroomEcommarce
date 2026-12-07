@@ -1,0 +1,111 @@
+@page "/admin/payments"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IOrderManager Orders
+
+<PageTitle>Payments — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Money</span>
+        <h1 style="font-size:2.3rem">Payments</h1>
+        <p class="muted">Every payment collected online and at the counter.</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/admin/orders">View orders</a>
+</div>
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card accent"><div class="s-label">Collected</div><div class="s-value">৳@_payments.Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">@_payments.Count payments</div></div>
+    <div class="stat-card"><div class="s-label">Today</div><div class="s-value">৳@_payments.Where(p => p.PaidAt.ToLocalTime().Date == DateTime.Now.Date).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">@_payments.Count(p => p.PaidAt.ToLocalTime().Date == DateTime.Now.Date) transactions</div></div>
+    <div class="stat-card"><div class="s-label">Cash</div><div class="s-value">৳@_payments.Where(p => p.Method == PaymentMethod.Cash).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">Counter &amp; delivery</div></div>
+    <div class="stat-card gold"><div class="s-label">Digital</div><div class="s-value">৳@_payments.Where(p => p.Method != PaymentMethod.Cash).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">Card, mobile &amp; bank</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Payment ledger</h2>
+        <div class="tools">
+            <select class="select" style="min-width:160px" @bind="_methodFilter" @bind:event="onchange">
+                <option value="">All methods</option>
+                @foreach (var m in Enum.GetValues<PaymentMethod>())
+                {
+                    <option value="@m">@m</option>
+                }
+            </select>
+            <input class="input" style="min-width:220px" placeholder="Search order / reference…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+    @if (_filtered.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">৳</div>No payments found.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>Order</th><th>Customer</th><th>Method</th><th>Reference</th><th>Collected by</th><th>Date</th><th class="text-right">Amount</th></tr></thead>
+                <tbody>
+                    @foreach (var row in _filtered)
+                    {
+                        <tr>
+                            <td><a class="cell-main" href="/admin/order/@row.OrderId">@row.OrderNumber</a><div class="cell-sub">@row.Channel</div></td>
+                            <td>@row.CustomerName</td>
+                            <td><span class="badge">@row.Method</span></td>
+                            <td class="cell-sub">@(string.IsNullOrWhiteSpace(row.Reference) ? "—" : row.Reference)</td>
+                            <td>@row.CollectedBy</td>
+                            <td class="cell-sub">@row.PaidAt.ToLocalTime().ToString("dd MMM yyyy · hh:mm tt")</td>
+                            <td class="text-right amount-strong">৳@row.Amount.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<PaymentRow> _payments = new();
+    private string _methodFilter = "";
+    private string _search = "";
+
+    private List<PaymentRow> _filtered => _payments.Where(p =>
+            (string.IsNullOrWhiteSpace(_methodFilter) || p.Method.ToString() == _methodFilter)
+            && (string.IsNullOrWhiteSpace(_search)
+                || p.OrderNumber.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || p.Reference.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || p.CustomerName.Contains(_search, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var orders = await Orders.GetAllAsync();
+        _payments = orders
+            .SelectMany(o => o.Payments.Select(p => new PaymentRow
+            {
+                OrderId = o.Id,
+                OrderNumber = o.OrderNumber,
+                Channel = o.Channel.ToString(),
+                CustomerName = o.ContactName,
+                Amount = p.Amount,
+                Method = p.Method,
+                Reference = p.Reference,
+                CollectedBy = p.CollectedBy,
+                PaidAt = p.PaidAt
+            }))
+            .OrderByDescending(p => p.PaidAt)
+            .ToList();
+    }
+
+    private class PaymentRow
+    {
+        public int OrderId { get; set; }
+        public string OrderNumber { get; set; } = "";
+        public string Channel { get; set; } = "";
+        public string CustomerName { get; set; } = "";
+        public decimal Amount { get; set; }
+        public PaymentMethod Method { get; set; }
+        public string Reference { get; set; } = "";
+        public string CollectedBy { get; set; } = "";
+        public DateTime PaidAt { get; set; }
+    }
+}

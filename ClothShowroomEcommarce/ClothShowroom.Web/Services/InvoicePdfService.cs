@@ -2,7 +2,6 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using ClothShowroom.DataAccess.Interfaces;
-using ClothShowroom.Domain.Entities;
 
 namespace ClothShowroom.Web.Services;
 
@@ -15,49 +14,103 @@ public class InvoicePdfService
     {
         var order = await _orders.GetAsync(orderId) ?? throw new Exception("Order not found");
         QuestPDF.Settings.License = LicenseType.Community;
+
         var doc = Document.Create(container =>
         {
             container.Page(page =>
             {
+                page.Size(PageSizes.A4);
                 page.Margin(40);
-                page.Header().Text("ClothShowroom").FontSize(24).Bold().AlignCenter();
-                page.Header().Text("123 Showroom Road, Dhaka, Bangladesh").FontSize(10).AlignCenter();
-                page.Content().Column(col =>
+                page.DefaultTextStyle(x => x.FontSize(10).FontColor(Colors.Grey.Darken3));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Row(row =>
+                    {
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("CLOTHIQUE").FontSize(20).Bold().FontColor(Colors.Green.Darken4);
+                            c.Item().Text("Cloth Showroom").FontSize(9).FontColor(Colors.Grey.Medium);
+                            c.Item().Text("123 Showroom Road, Dhaka, Bangladesh").FontSize(9);
+                            c.Item().Text("+880 1700 000000 · hello@clothique.local").FontSize(9);
+                        });
+                        row.ConstantItem(150).Column(c =>
+                        {
+                            c.Item().AlignRight().Text("INVOICE").FontSize(18).Bold();
+                            c.Item().AlignRight().Text(order.OrderNumber).FontSize(10);
+                            c.Item().AlignRight().Text(order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")).FontSize(9);
+                        });
+                    });
+                    col.Item().PaddingTop(14).LineHorizontal(1).LineColor(Colors.Grey.Lighten2);
+                });
+
+                page.Content().PaddingTop(16).Column(col =>
                 {
                     col.Spacing(8);
-                    col.Item().Text($"Invoice #{order.Id}");
-                    col.Item().Text($"Date: {order.CreatedAt:dd MMM yyyy}");
-                    col.Item().Text($"Customer: {order.Customer?.FullName}");
-                    col.Item().Text($"Phone: {order.Customer?.Phone}");
-                    col.Item().Text($"Address: {order.Customer?.Address}");
-                    col.Item().Text($"Status: {order.Status}");
-                    col.Item().Table(t =>
+
+                    col.Item().Row(row =>
                     {
-                        t.ColumnsDefinition(c => { c.RelativeColumn(3); c.RelativeColumn(2); c.RelativeColumn(1); c.RelativeColumn(1); c.RelativeColumn(1); });
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("Billed to").FontSize(8).SemiBold().FontColor(Colors.Grey.Medium);
+                            c.Item().Text(order.ContactName).SemiBold();
+                            c.Item().Text(order.ContactPhone);
+                            c.Item().Text(order.DeliveryAddress);
+                            c.Item().Text(order.City);
+                        });
+                        row.ConstantItem(150).Column(c =>
+                        {
+                            c.Item().Text($"Status: {order.Status}").FontSize(9);
+                            c.Item().Text($"Channel: {order.Channel}").FontSize(9);
+                        });
+                    });
+
+                    col.Item().PaddingTop(10).Table(t =>
+                    {
+                        t.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(4);
+                            c.RelativeColumn(2);
+                            c.RelativeColumn(1.4f);
+                            c.RelativeColumn(1);
+                            c.RelativeColumn(1.6f);
+                        });
+
                         t.Header(h =>
                         {
-                            h.Cell().Text("Item").Bold();
-                            h.Cell().Text("SKU").Bold();
-                            h.Cell().Text("Price").Bold();
-                            h.Cell().Text("Qty").Bold();
-                            h.Cell().Text("Line").Bold();
+                            h.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("Item").SemiBold();
+                            h.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("Options").SemiBold();
+                            h.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("Price").SemiBold();
+                            h.Cell().Background(Colors.Grey.Lighten3).Padding(6).Text("Qty").SemiBold();
+                            h.Cell().Background(Colors.Grey.Lighten3).Padding(6).AlignRight().Text("Line").SemiBold();
                         });
+
                         foreach (var i in order.Items)
                         {
-                            t.Cell().Text(i.ProductName);
-                            t.Cell().Text(i.Sku);
-                            t.Cell().Text($"৳{i.UnitPrice:N0}");
-                            t.Cell().Text(i.Quantity.ToString());
-                            t.Cell().Text($"৳{i.LineTotal:N0}");
+                            t.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(6).Text(i.ProductName);
+                            t.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(6).Text(i.Options);
+                            t.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(6).Text($"Tk {i.UnitPrice:N0}");
+                            t.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(6).Text(i.Quantity.ToString());
+                            t.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten3).Padding(6).AlignRight().Text($"Tk {i.LineTotal:N0}");
                         }
                     });
-                    col.Item().AlignRight().Text($"Total: ৳{order.TotalAmount:N0}").Bold();
-                    col.Item().AlignRight().Text($"Paid: ৳{order.Payments.Sum(p=>p.Amount):N0}");
-                    col.Item().AlignRight().Text($"Due: ৳{order.TotalAmount - order.Payments.Sum(p=>p.Amount):N0}");
-                    col.Item().PaddingTop(20).Text("Thank you for shopping with ClothShowroom.").Italic().AlignCenter();
+
+                    col.Item().PaddingTop(10).AlignRight().Column(c =>
+                    {
+                        c.Item().Text($"Subtotal: Tk {order.Subtotal:N0}");
+                        c.Item().Text($"Delivery: Tk {order.DeliveryCharge:N0}");
+                        c.Item().Text($"Discount: - Tk {order.Discount:N0}");
+                        c.Item().PaddingTop(3).Text($"Total: Tk {order.TotalAmount:N0}").Bold().FontSize(12);
+                        c.Item().Text($"Paid: Tk {order.PaidAmount:N0}");
+                        c.Item().Text($"Due: Tk {order.DueAmount:N0}");
+                    });
+
+                    col.Item().PaddingTop(20).AlignCenter().Text("Thank you for shopping with Clothique.")
+                        .Italic().FontColor(Colors.Grey.Medium).FontSize(9);
                 });
             });
         });
+
         return doc.GeneratePdf();
     }
 }

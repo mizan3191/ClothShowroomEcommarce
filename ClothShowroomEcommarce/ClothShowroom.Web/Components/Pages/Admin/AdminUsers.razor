@@ -1,0 +1,266 @@
+@page "/admin/users"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject IUserManager Users
+
+<PageTitle>Users &amp; Roles — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Access control</span>
+        <h1 style="font-size:2.3rem">Users &amp; roles</h1>
+        <p class="muted">Manage who can access the showroom workspace.</p>
+    </div>
+    <button class="btn" @onclick="OpenCreate">+ New user</button>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card"><div class="s-label">Users</div><div class="s-value">@_users.Count</div><div class="s-meta">@_users.Count(u => u.IsActive) active</div></div>
+    <div class="stat-card accent"><div class="s-label">Admins</div><div class="s-value">@_users.Count(u => u.Role == "Admin")</div><div class="s-meta">Full access</div></div>
+    <div class="stat-card"><div class="s-label">Managers</div><div class="s-value">@_users.Count(u => u.Role == "Manager")</div><div class="s-meta">Operations</div></div>
+    <div class="stat-card gold"><div class="s-label">Cashiers</div><div class="s-value">@_users.Count(u => u.Role == "Cashier")</div><div class="s-meta">Counter sales</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar"><h2>Staff accounts</h2><span class="badge">@_users.Count</span></div>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>User</th><th>Username</th><th>Role</th><th>Page access</th><th>Contact</th><th>Last login</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var u in _users)
+                {
+                    <tr>
+                        <td>
+                            <div style="display:flex;align-items:center;gap:11px">
+                                <span class="avatar" style="width:36px;height:36px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-weight:800">@(u.FullName.Length > 0 ? u.FullName[0].ToString().ToUpperInvariant() : "?")</span>
+                                <div><div class="cell-main">@u.FullName</div><div class="cell-sub">@u.Email</div></div>
+                            </div>
+                        </td>
+                        <td>@u.Username</td>
+                        <td><span class="badge @(u.Role == "Admin" ? "badge-confirmed" : u.Role == "Manager" ? "badge-packed" : "badge-counter")">@u.Role</span></td>
+                        <td>
+                            <span class="badge @(u.Role == "Admin" || u.AllowedPages.Trim() == StaffPages.All ? "badge-delivered" : "badge-partial")" title="@PageTitle(u)">@PageSummary(u)</span>
+                        </td>
+                        <td class="cell-sub">@u.Phone</td>
+                        <td class="cell-sub">@(u.LastLoginAt?.ToLocalTime().ToString("dd MMM yy hh:mm tt") ?? "—")</td>
+                        <td><span class="badge @(u.IsActive ? "badge-delivered" : "badge-cancelled")">@(u.IsActive ? "Active" : "Disabled")</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <button class="btn btn-outline btn-sm" @onclick="() => OpenEdit(u)">Edit</button>
+                                <button class="btn btn-ghost btn-sm" @onclick="() => Toggle(u)">@(u.IsActive ? "Disable" : "Enable")</button>
+                                <button class="btn btn-ghost btn-sm" @onclick="() => OpenReset(u)">Reset PW</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (_editing is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseModals">
+        <div class="modal-card" @onclick:stopPropagation>
+            <h3>@(_editing.Id == 0 ? "New user" : "Edit user")</h3>
+            <div class="field-row">
+                <div class="field"><label>Full name *</label><input class="input" @bind="_editing.FullName" /></div>
+                <div class="field"><label>Username *</label><input class="input" @bind="_editing.Username" disabled="@(_editing.Id != 0)" /></div>
+            </div>
+            <div class="field-row">
+                <div class="field"><label>Email</label><input class="input" @bind="_editing.Email" /></div>
+                <div class="field"><label>Phone</label><input class="input" @bind="_editing.Phone" /></div>
+            </div>
+            <div class="field">
+                <label>Role</label>
+                <select class="select" @bind="_editing.Role" @bind:after="OnRoleChanged">
+                    <option value="Admin">Admin</option>
+                    <option value="Manager">Manager</option>
+                    <option value="Cashier">Cashier</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label>Page access</label>
+                @if (_editing.Role == "Admin")
+                {
+                    <p class="form-note">Admin accounts always have full access to every workspace page.</p>
+                }
+                else
+                {
+                    <div class="page-grid">
+                        @foreach (var group in StaffPages.Selectable.GroupBy(p => p.Group))
+                        {
+                            <div class="page-group">
+                                <span class="page-group-title">@group.Key</span>
+                                @foreach (var def in group)
+                                {
+                                    <label class="page-check">
+                                        <input type="checkbox" checked="@_pages.Contains(def.Key)" @onchange="e => TogglePage(def.Key, e)" />
+                                        <span><strong>@def.Label</strong><em>@def.Description</em></span>
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <p class="form-note">Only the selected pages appear in this user's sidebar and can be opened by URL. Permission changes take effect the next time the user signs in.</p>
+                }
+            </div>
+
+            @if (_editing.Id == 0)
+            {
+                <div class="field"><label>Password *</label><input class="input" type="password" @bind="_password" placeholder="At least 6 characters" /></div>
+            }
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" @onclick="CloseModals">Cancel</button>
+                <button class="btn btn-sm" @onclick="Save">Save user</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_resetUser is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseModals">
+        <div class="modal-card" @onclick:stopPropagation>
+            <h3>Reset password</h3>
+            <p class="muted small" style="margin-bottom:14px">Set a new password for <strong>@_resetUser.Username</strong>.</p>
+            <div class="field"><label>New password</label><input class="input" type="password" @bind="_password" placeholder="At least 6 characters" /></div>
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" @onclick="CloseModals">Cancel</button>
+                <button class="btn btn-sm" @onclick="ResetPassword">Update password</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<AppUser> _users = new();
+    private AppUser? _editing;
+    private AppUser? _resetUser;
+    private HashSet<string> _pages = new(StringComparer.OrdinalIgnoreCase);
+    private string _password = "";
+    private string? _message;
+    private bool _error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync() => _users = await Users.GetAllAsync();
+
+    private void OpenCreate()
+    {
+        _editing = new AppUser { Role = "Cashier" };
+        _pages = StaffPages.DefaultsFor("Cashier").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _password = "";
+    }
+
+    private void OpenEdit(AppUser u)
+    {
+        _editing = new AppUser
+        {
+            Id = u.Id,
+            Username = u.Username,
+            FullName = u.FullName,
+            Email = u.Email,
+            Phone = u.Phone,
+            Role = u.Role,
+            AllowedPages = u.AllowedPages
+        };
+        _pages = StaffPages.Parse(u.AllowedPages).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _password = "";
+    }
+
+    private void OnRoleChanged()
+    {
+        if (_editing is null || _editing.Role == "Admin") return;
+        if (_editing.Id == 0 || _pages.Count == 0 || _pages.Count >= StaffPages.AllKeys().Length)
+            _pages = StaffPages.DefaultsFor(_editing.Role).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void TogglePage(string key, ChangeEventArgs e)
+    {
+        if (e.Value is true)
+            _pages.Add(key);
+        else
+            _pages.Remove(key);
+    }
+
+    private static string PageSummary(AppUser u) =>
+        u.Role == "Admin" || u.AllowedPages.Trim() == StaffPages.All
+            ? "Full access"
+            : $"{StaffPages.Parse(u.AllowedPages).Length} of {StaffPages.Selectable.Count()} pages";
+
+    private static string PageTitle(AppUser u)
+    {
+        if (u.Role == "Admin" || u.AllowedPages.Trim() == StaffPages.All) return "All workspace pages";
+        var keys = StaffPages.Parse(u.AllowedPages);
+        var labels = StaffPages.Selectable.Where(p => keys.Contains(p.Key, StringComparer.OrdinalIgnoreCase)).Select(p => p.Label);
+        return string.Join(", ", labels);
+    }
+
+    private void OpenReset(AppUser u)
+    {
+        _resetUser = u;
+        _password = "";
+    }
+
+    private void CloseModals()
+    {
+        _editing = null;
+        _resetUser = null;
+        _password = "";
+    }
+
+    private async Task Save()
+    {
+        if (_editing is null) return;
+
+        if (_editing.Role != "Admin" && _pages.Count == 0)
+        {
+            _error = true;
+            _message = "Select at least one page for this user.";
+            return;
+        }
+
+        _editing.AllowedPages = _editing.Role == "Admin"
+            ? StaffPages.All
+            : StaffPages.Serialize(_pages);
+
+        if (_editing.Id == 0)
+        {
+            var (created, err) = await Users.CreateAsync(_editing, _password);
+            _error = created is null;
+            _message = created is null ? err : "User created.";
+        }
+        else
+        {
+            var (ok, err) = await Users.UpdateAsync(_editing);
+            _error = !ok;
+            _message = ok ? "User saved." : err;
+        }
+        CloseModals();
+        await LoadAsync();
+    }
+
+    private async Task Toggle(AppUser u)
+    {
+        var (ok, err) = await Users.SetActiveAsync(u.Id, !u.IsActive);
+        _error = !ok;
+        _message = ok ? $"{u.Username} updated." : err;
+        await LoadAsync();
+    }
+
+    private async Task ResetPassword()
+    {
+        if (_resetUser is null) return;
+        var (ok, err) = await Users.ResetPasswordAsync(_resetUser.Id, _password);
+        _error = !ok;
+        _message = ok ? "Password updated." : err;
+        CloseModals();
+    }
+}

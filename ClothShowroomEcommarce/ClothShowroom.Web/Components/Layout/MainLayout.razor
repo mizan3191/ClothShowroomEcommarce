@@ -1,53 +1,150 @@
 @inherits LayoutComponentBase
 @using System.Security.Claims
 @inject AuthenticationStateProvider AuthStateProvider
+@inject CartService CartSvc
+@inject NavigationManager Nav
+@inject IServiceScopeFactory ScopeFactory
+@implements IDisposable
 
-<div class="app-shell">
-    <header class="topbar">
-        <a class="brand" href="/">ClothShowroom</a>
-        <nav class="nav">
-            @if (_user?.Identity?.IsAuthenticated == true)
-            {
-                <a href="/products">Products</a>
-                <a href="/cart">Cart</a>
-                <a href="/orders">Orders</a>
-                @if (_user.IsInRole("Admin"))
+<div class="shop-shell">
+    <div class="announce">Complimentary delivery on orders over ৳2,000 · Dhaka, Bangladesh</div>
+    <header class="shop-header">
+        <div class="wrap shop-header-inner">
+            <a class="brand-lockup" href="/">
+                <span class="brand-mark">C</span>
+                <span>
+                    <span class="brand-name">CLOTHIQUE</span>
+                    <span class="brand-sub">Cloth Showroom</span>
+                </span>
+            </a>
+            <nav class="shop-nav">
+                <a href="/">Home</a>
+                <a href="/products">Shop All</a>
+                @if (_navCategories.Count > 0)
                 {
-                    <a href="/admin/products/new">New Product</a>
+                    @foreach (var c in _navCategories)
+                    {
+                        <div class="nav-drop">
+                            <a href="/category/@c.Slug">@c.NavLabel</a>
+                            @if (c.Children.Any(ch => ch.IsActive))
+                            {
+                                <div class="nav-drop-menu">
+                                    @foreach (var ch in c.Children.Where(ch => ch.IsActive).OrderBy(ch => ch.DisplayOrder))
+                                    {
+                                        <a href="/category/@ch.Slug">@ch.Name</a>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
                 }
-                @if (_user.IsInRole("Admin") || _user.IsInRole("Manager"))
+                else
                 {
-                    <a href="/admin/payments">Collect Payment</a>
+                    <a href="/category/mens-fashion">Men</a>
+                    <a href="/category/womens-fashion">Women</a>
+                    <a href="/category/kids">Kids</a>
+                    <a href="/category/accessories">Accessories</a>
                 }
-                <span class="user-chip">@GetDisplayName() (@GetRole())</span>
-                <a href="/logout">Sign Out</a>
-            }
-            else
-            {
-                <a href="/login">Sign In</a>
-            }
-        </nav>
+                <a href="/track">Track Order</a>
+            </nav>
+            <div class="shop-tools">
+                <a class="icon-btn" href="/products" title="Search">⌕</a>
+                <a class="icon-btn" href="/cart" title="Cart">
+                    🛍
+                    @if (_count > 0) { <span class="cart-count">@_count</span> }
+                </a>
+                @if (_user?.Identity?.IsAuthenticated == true && _isStaff)
+                {
+                    <a class="user-pill" href="/admin">
+                        <span class="avatar">@Initial</span>
+                        <span>@DisplayName</span>
+                    </a>
+                }
+                else
+                {
+                    <a class="btn btn-outline btn-sm" href="/login">Staff Login</a>
+                }
+            </div>
+        </div>
     </header>
-    <main class="main">
+
+    <main class="shop-main">
         @Body
     </main>
-    <footer class="footer">© 2026 ClothShowroom</footer>
+
+    <footer class="shop-footer">
+        <div class="wrap footer-inner">
+            <div>
+                <div class="brand-lockup" style="margin-bottom:14px">
+                    <span class="brand-mark" style="background:rgba(255,255,255,.1);color:var(--gold-soft)">C</span>
+                    <span>
+                        <span class="brand-name">CLOTHIQUE</span>
+                        <span class="brand-sub" style="color:#9fb3aa">Cloth Showroom</span>
+                    </span>
+                </div>
+                <p>Premium fabric, thoughtful tailoring and a showroom experience built around you.</p>
+            </div>
+            <div>
+                <h4>Shop</h4>
+                <a href="/products">All Products</a>
+                <a href="/category/mens-fashion">Men's Fashion</a>
+                <a href="/category/womens-fashion">Women's Fashion</a>
+                <a href="/category/kids">Kids</a>
+            </div>
+            <div>
+                <h4>Support</h4>
+                <a href="/track">Track Order</a>
+                <a href="/cart">Shopping Cart</a>
+                <a href="/login">Staff Login</a>
+            </div>
+            <div>
+                <h4>Visit Us</h4>
+                <p style="margin-bottom:10px">123 Showroom Road,<br />Dhaka, Bangladesh</p>
+                <p>+880 1700 000000<br />hello@clothique.local</p>
+            </div>
+        </div>
+        <div class="wrap footer-bottom">
+            <span>© 2026 Clothique Cloth Showroom. All rights reserved.</span>
+            <span>Cash on delivery · Secure showroom payments</span>
+        </div>
+    </footer>
+
+    <ChatWidget />
 </div>
 
 @code {
     private ClaimsPrincipal? _user;
+    private int _count;
+    private List<Category> _navCategories = new();
+
+    private bool _isStaff => _user?.IsInRole("Admin") == true || _user?.IsInRole("Manager") == true || _user?.IsInRole("Cashier") == true;
+    private string DisplayName =>
+        _user?.FindFirst(ClaimTypes.GivenName)?.Value ?? _user?.Identity?.Name ?? "Staff";
+    private string Initial => DisplayName.Length > 0 ? DisplayName[0].ToString().ToUpperInvariant() : "S";
 
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthStateProvider.GetAuthenticationStateAsync();
         _user = state.User;
+        _count = CartSvc.Count;
+        CartSvc.Changed += OnCartChanged;
+
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            var categories = scope.ServiceProvider.GetRequiredService<ICategoryManager>();
+            var all = await categories.GetAllAsync(activeOnly: true);
+            _navCategories = all
+                .Where(c => c.ParentCategoryId is null)
+                .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
+                .ToList();
+        }
     }
 
-    private string GetDisplayName() =>
-        _user?.FindFirst(ClaimTypes.GivenName)?.Value
-        ?? _user?.Identity?.Name
-        ?? "User";
+    private void OnCartChanged()
+    {
+        _count = CartSvc.Count;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
-    private string GetRole() =>
-        _user?.FindFirst(ClaimTypes.Role)?.Value ?? "User";
+    public void Dispose() => CartSvc.Changed -= OnCartChanged;
 }

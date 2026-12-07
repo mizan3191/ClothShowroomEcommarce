@@ -1,4 +1,5 @@
 @page "/login"
+@layout EmptyLayout
 @attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
 @using System.Security.Claims
@@ -8,29 +9,60 @@
 @inject IUserManager UserMgr
 @inject NavigationManager Nav
 
-<div class="auth-card card">
-    <h1>Sign In</h1>
-    <p class="muted">Sign in to access ClothShowroom.</p>
+<PageTitle>Sign in — Clothique Staff</PageTitle>
 
-    <form method="post" @formname="LoginForm" data-enhance="false">
-        <AntiforgeryToken />
-        <div class="field">
-            <label>Username</label>
-            <input class="input" name="Username" autocomplete="username" @bind="Username" />
+<div class="auth-page">
+    <div class="auth-visual">
+        <img src="/images/handloom-saree.svg" alt="Clothique showroom" />
+        <div class="auth-quote">
+            <span class="eyebrow" style="color:var(--gold-soft)">Staff workspace</span>
+            <h2>Run the showroom with clarity.</h2>
+            <p>Manage online and counter orders, track payments, and keep every customer relationship in one place.</p>
         </div>
-        <div class="field">
-            <label>Password</label>
-            <input class="input" type="password" name="Password" autocomplete="current-password" @bind="Password" />
+    </div>
+    <div class="auth-panel">
+        <div class="auth-card">
+            <a class="brand-lockup" href="/" style="margin-bottom:26px">
+                <span class="brand-mark">C</span>
+                <span>
+                    <span class="brand-name">CLOTHIQUE</span>
+                    <span class="brand-sub">Cloth Showroom</span>
+                </span>
+            </a>
+            <span class="eyebrow">Welcome back</span>
+            <h1>Sign in</h1>
+            <p class="sub">Admin, Manager and Cashier accounts can access the showroom workspace.</p>
+
+            <form method="post" @formname="LoginForm" data-enhance="false">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label>Username</label>
+                    <input class="input" name="Username" autocomplete="username" @bind="Username" placeholder="admin" />
+                </div>
+                <div class="field">
+                    <label>Password</label>
+                    <input class="input" type="password" name="Password" autocomplete="current-password" @bind="Password" placeholder="••••••••" />
+                </div>
+                <label style="display:flex;align-items:center;gap:9px;font-size:.82rem;margin-bottom:18px;color:var(--muted)">
+                    <input type="checkbox" name="RememberMe" @bind="RememberMe" /> Keep me signed in
+                </label>
+                @if (Error is not null)
+                {
+                    <div class="form-error">@Error</div>
+                }
+                <button type="submit" class="btn btn-block">Sign in to workspace</button>
+            </form>
+
+            <div class="auth-demo">
+                <strong style="color:var(--ink);display:block;margin-bottom:6px">Demo accounts</strong>
+                Admin: <code>admin / Admin@123</code><br />
+                Manager: <code>manager / Manager@123</code><br />
+                Cashier: <code>cashier / Cashier@123</code>
+            </div>
+
+            <div class="auth-link"><a href="/">← Back to storefront</a></div>
         </div>
-        <label class="remember">
-            <input type="checkbox" name="RememberMe" @bind="RememberMe" /> Remember me
-        </label>
-        @if (Error is not null)
-        {
-            <div class="form-error">@Error</div>
-        }
-        <button type="submit" class="btn">Sign In</button>
-    </form>
+    </div>
 </div>
 
 @code {
@@ -60,13 +92,24 @@
             return;
         }
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.Username),
             new Claim(ClaimTypes.GivenName, user.FullName),
             new Claim(ClaimTypes.Role, user.Role)
         };
+
+        if (user.Role == "Admin" || user.AllowedPages.Trim() == StaffPages.All)
+        {
+            claims.Add(new Claim(StaffPages.ClaimType, StaffPages.All));
+        }
+        else
+        {
+            foreach (var pageKey in StaffPages.Parse(user.AllowedPages))
+                claims.Add(new Claim(StaffPages.ClaimType, pageKey));
+        }
+
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
         var properties = new AuthenticationProperties
@@ -76,12 +119,15 @@
         };
 
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
-        Nav.NavigateTo(GetSafeReturnUrl(), forceLoad: true);
+        Nav.NavigateTo(GetSafeReturnUrl(user), forceLoad: true);
     }
 
-    private string GetSafeReturnUrl()
+    private string GetSafeReturnUrl(AppUser user)
     {
-        var url = ReturnUrl ?? "/";
-        return url.StartsWith('/') && !url.StartsWith("//") ? url : "/";
+        var url = ReturnUrl;
+        if (!string.IsNullOrWhiteSpace(url) && url.StartsWith('/') && !url.StartsWith("//") && !url.StartsWith("/login"))
+            return url;
+
+        return StaffPages.FirstPathFor(user.Role, user.AllowedPages);
     }
 }

@@ -1,0 +1,209 @@
+@inherits LayoutComponentBase
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Nav
+@inject ChatService ChatSvc
+@implements IDisposable
+
+<div class="admin-shell">
+    <aside class="admin-sidebar">
+        <a class="admin-brand" href="/admin">
+            <span class="brand-mark">C</span>
+            <span>
+                <span class="brand-name">CLOTHIQUE</span>
+                <span class="brand-sub">Staff Workspace</span>
+            </span>
+        </a>
+
+        <nav class="admin-nav">
+            @if (Can(StaffPages.Dashboard))
+            {
+                <span class="nav-label">Overview</span>
+                <NavLink href="/admin" Match="NavLinkMatch.All"><span class="n-ico">◈</span> Dashboard</NavLink>
+            }
+
+            @if (Can(StaffPages.OnlineOrders) || Can(StaffPages.CounterOrders) || Can(StaffPages.Pos))
+            {
+                <span class="nav-label">Orders</span>
+                @if (Can(StaffPages.OnlineOrders))
+                {
+                    <NavLink href="/admin/online-orders"><span class="n-ico">◍</span> Online Orders</NavLink>
+                }
+                @if (Can(StaffPages.CounterOrders))
+                {
+                    <NavLink href="/admin/counter-orders"><span class="n-ico">◉</span> Counter Orders</NavLink>
+                }
+                @if (Can(StaffPages.Pos))
+                {
+                    <NavLink href="/admin/pos"><span class="n-ico">⌗</span> New Counter Sale</NavLink>
+                }
+            }
+
+            @if (Can(StaffPages.Chat))
+            {
+                <span class="nav-label">Engage</span>
+                <NavLink href="/admin/chat">
+                    <span class="n-ico">✉</span> Live Chat
+                    @if (_chatUnread > 0)
+                    {
+                        <span class="nav-badge">@_chatUnread</span>
+                    }
+                </NavLink>
+            }
+
+            @if (Can(StaffPages.Products) || Can(StaffPages.Categories))
+            {
+                <span class="nav-label">Catalog</span>
+                @if (Can(StaffPages.Products))
+                {
+                    <NavLink href="/admin/products"><span class="n-ico">▤</span> Products</NavLink>
+                }
+                @if (Can(StaffPages.Categories))
+                {
+                    <NavLink href="/admin/categories"><span class="n-ico">▦</span> Categories</NavLink>
+                }
+            }
+
+            @if (Can(StaffPages.Customers) || Can(StaffPages.Payments) || _user?.IsInRole("Admin") == true)
+            {
+                <span class="nav-label">People &amp; Money</span>
+                @if (Can(StaffPages.Customers))
+                {
+                    <NavLink href="/admin/customers"><span class="n-ico">☺</span> Customers</NavLink>
+                }
+                @if (Can(StaffPages.Payments))
+                {
+                    <NavLink href="/admin/payments"><span class="n-ico">৳</span> Payments</NavLink>
+                }
+                @if (_user?.IsInRole("Admin") == true)
+                {
+                    <NavLink href="/admin/users"><span class="n-ico">⚙</span> Users &amp; Roles</NavLink>
+                }
+            }
+        </nav>
+
+        <div class="admin-sidebar-footer">
+            <a href="/"><span class="n-ico">↗</span> View Storefront</a>
+            <a href="/logout"><span class="n-ico">⏻</span> Sign Out</a>
+        </div>
+    </aside>
+
+    <div class="admin-body">
+        <header class="admin-topbar">
+            <div class="page-crumb"><strong>Staff Workspace</strong> · @RoleLabel</div>
+            <div class="admin-topbar-tools">
+                @if (Can(StaffPages.Pos))
+                {
+                    <a class="btn btn-outline btn-sm" href="/admin/pos">Quick Sale</a>
+                }
+                <span class="user-pill">
+                    <span class="avatar">@Initial</span>
+                    <span>@DisplayName</span>
+                </span>
+            </div>
+        </header>
+        <div class="admin-content">
+            @if (_denied)
+            {
+                <div class="data-card access-gate">
+                    <div class="e-ico">🔒</div>
+                    <h2>No access to this page</h2>
+                    <p class="muted">Your account does not have permission to open this page. Ask an administrator to update your page access, or continue to a page you can use.</p>
+                    <a class="btn" href="@FirstAllowedPath">Go to @FirstAllowedLabel</a>
+                </div>
+            }
+            else
+            {
+                @Body
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private ClaimsPrincipal? _user;
+    private int _chatUnread;
+    private bool _denied;
+
+    private string DisplayName =>
+        _user?.FindFirst(ClaimTypes.GivenName)?.Value ?? _user?.Identity?.Name ?? "Staff";
+    private string Initial => DisplayName.Length > 0 ? DisplayName[0].ToString().ToUpperInvariant() : "S";
+    private string RoleLabel => _user?.FindFirst(ClaimTypes.Role)?.Value ?? "Staff";
+
+    private bool Can(string pageKey) => StaffPageAccess.Can(_user, pageKey);
+
+    private string FirstAllowedPath
+    {
+        get
+        {
+            if (_user?.Identity?.IsAuthenticated != true) return "/login";
+            foreach (var def in StaffPages.Definitions)
+            {
+                if (!def.AdminOnly && Can(def.Key)) return def.Path;
+            }
+            return "/";
+        }
+    }
+
+    private string FirstAllowedLabel =>
+        StaffPages.Definitions.FirstOrDefault(d => !d.AdminOnly && Can(d.Key))?.Label ?? "storefront";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _user = state.User;
+
+        ChatSvc.Changed += OnChatChanged;
+        Nav.LocationChanged += OnLocationChanged;
+
+        EvaluateAccess();
+        _chatUnread = await ChatSvc.GetStaffUnreadAsync();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = InvokeAsync(() =>
+        {
+            EvaluateAccess();
+            StateHasChanged();
+        });
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_user is not null) EvaluateAccess();
+    }
+
+    private void EvaluateAccess()
+    {
+        _denied = false;
+        if (_user?.Identity?.IsAuthenticated != true) return;
+
+        var path = new Uri(Nav.Uri).AbsolutePath;
+
+        if (path.StartsWith("/admin/users", StringComparison.OrdinalIgnoreCase) && _user.IsInRole("Admin") != true)
+        {
+            _denied = true;
+            return;
+        }
+
+        var required = StaffPages.KeysForPath(path);
+        if (required.Length > 0 && !required.Any(Can))
+            _denied = true;
+    }
+
+    private void OnChatChanged(int conversationId)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            _chatUnread = await ChatSvc.GetStaffUnreadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        ChatSvc.Changed -= OnChatChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

@@ -1,0 +1,156 @@
+@page "/"
+@inject IProductManager Products
+@inject ICategoryManager Categories
+
+<PageTitle>Clothique — Premium Cloth Showroom</PageTitle>
+
+<section class="hero">
+    <div class="wrap hero-grid">
+        <div class="hero-copy">
+            <span class="eyebrow">New Season · 2026</span>
+            <h1>Fabric that feels like <em>a statement.</em></h1>
+            <p>Discover handpicked panjabi, saree, kurti and everyday essentials — crafted for comfort and finished with a quiet luxury.</p>
+            <div class="hero-actions">
+                <a class="btn" href="/products">Shop the collection</a>
+                <a class="btn btn-outline" href="/category/womens-fashion">Explore women's edit</a>
+            </div>
+            <div class="hero-metrics">
+                <div><strong>@(_productCount)+</strong><span>Curated styles</span></div>
+                <div><strong>@_categories.Count</strong><span>Collections</span></div>
+                <div><strong>4.9</strong><span>Showroom rating</span></div>
+            </div>
+        </div>
+        <div class="hero-visual">
+            <div class="hero-frame">
+                <img src="/images/handloom-saree.svg" alt="Handloom saree collection" />
+            </div>
+            <div class="hero-spark">Handpicked fabrics</div>
+            <div class="hero-tag">
+                <strong>Handloom Saree</strong>
+                <span>Traditional weave · limited pieces</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Shop by category</span>
+                <h2>Collections for every wardrobe</h2>
+                <p>From festive panjabi to everyday kurti, find the pieces that fit your story.</p>
+            </div>
+            <a class="link-arrow" href="/products">View all products</a>
+        </div>
+        <div class="cat-grid">
+            @foreach (var c in _categories)
+            {
+                <a class="cat-tile" href="/category/@c.Slug">
+                    <img src="@c.ImageUrl" alt="@c.Name" loading="lazy" />
+                    <span class="cat-tile-count">@c.ActiveProductCount items</span>
+                    <div class="cat-tile-body">
+                        <span>Collection</span>
+                        <h3>@c.Name</h3>
+                    </div>
+                </a>
+            }
+        </div>
+
+        @if (_styleRows.Count > 0)
+        {
+            <div class="subcat-strip">
+                @foreach (var row in _styleRows)
+                {
+                    <div class="subcat-line">
+                        <span class="subcat-label">@row.Parent.Name</span>
+                        <div class="chips">
+                            @foreach (var ch in row.Children)
+                            {
+                                <a class="chip" href="/category/@ch.Slug">@ch.Name <span class="chip-count">@ch.ActiveProductCount</span></a>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+<section class="section" style="padding-top:10px">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Featured edit</span>
+                <h2>This week's most loved</h2>
+                <p>Signature pieces chosen by our showroom stylists.</p>
+            </div>
+            <a class="link-arrow" href="/products">Shop all</a>
+        </div>
+        @if (_featured.Count == 0)
+        {
+            <div class="empty-state"><div class="e-ico">◍</div><h3>No featured pieces yet</h3><p>Browse the full collection to discover more.</p></div>
+        }
+        else
+        {
+            <div class="product-grid">
+                @foreach (var p in _featured)
+                {
+                    <ProductCard Product="p" ShowCategory="true" />
+                }
+            </div>
+        }
+    </div>
+</section>
+
+<section class="section" style="padding-top:10px">
+    <div class="wrap">
+        <div class="feature-strip">
+            <div class="feature"><span class="f-ico">✦</span><div><strong>Premium fabric</strong><span>Handpicked cotton, handloom and blends.</span></div></div>
+            <div class="feature"><span class="f-ico">⌁</span><div><strong>Fast delivery</strong><span>Inside Dhaka within 24–48 hours.</span></div></div>
+            <div class="feature"><span class="f-ico">↺</span><div><strong>Easy exchange</strong><span>7-day hassle-free size exchange.</span></div></div>
+            <div class="feature"><span class="f-ico">✆</span><div><strong>Showroom support</strong><span>Talk to our team before you order.</span></div></div>
+        </div>
+    </div>
+</section>
+
+<section class="section" style="padding-top:8px">
+    <div class="wrap">
+        <div class="panel" style="overflow:hidden;background:var(--brand);color:#fff;border:0">
+            <div style="display:grid;grid-template-columns:1.2fr .8fr;gap:20px;align-items:center;padding:38px 40px">
+                <div>
+                    <span class="eyebrow" style="color:var(--gold-soft)">Visit the showroom</span>
+                    <h2 style="font-size:2.3rem;margin:10px 0 10px;color:#fff">Feel the fabric before you decide.</h2>
+                    <p style="color:#bfc9c2;max-width:520px">Our showroom team can help with sizing, styling and custom tailoring. Walk in or book a private viewing.</p>
+                    <div class="hero-actions">
+                        <a class="btn btn-gold" href="/products">Browse online</a>
+                        <a class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.35)" href="/track">Track an order</a>
+                    </div>
+                </div>
+                <div style="border-radius:var(--radius);overflow:hidden;aspect-ratio:16/10;border:5px solid rgba(255,255,255,.12)">
+                    <img src="/images/cotton-panjabi.svg" alt="Showroom collection" style="width:100%;height:100%;object-fit:cover" />
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<Product> _featured = new();
+    private List<Category> _categories = new();
+    private List<(Category Parent, List<Category> Children)> _styleRows = new();
+    private int _productCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _featured = await Products.GetFeaturedAsync(8);
+        var all = await Categories.GetAllAsync(activeOnly: true);
+        _categories = all.Where(c => c.ParentCategoryId is null).ToList();
+        _productCount = _categories.Sum(c => c.ActiveProductCount);
+        _styleRows = _categories
+            .Select(c => (Parent: c, Children: c.Children.Where(ch => ch.IsActive).OrderBy(ch => ch.DisplayOrder).ToList()))
+            .Where(r => r.Children.Count > 0)
+            .ToList();
+        if (_productCount == 0) _productCount = (await Products.GetAllAsync()).Count(p => p.IsActive);
+    }
+}

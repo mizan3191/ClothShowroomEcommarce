@@ -1,0 +1,164 @@
+﻿@page "/admin"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IDashboardManager DashboardMgr
+
+<PageTitle>Dashboard — Clothique Staff</PageTitle>
+
+@if (_summary is null)
+{
+    <div class="empty-state"><div class="e-ico">◌</div><h3>Loading dashboard…</h3></div>
+}
+else
+{
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap">
+        <div>
+            <span class="eyebrow">Overview</span>
+            <h1 style="font-size:2.4rem">Showroom dashboard</h1>
+            <p class="muted">Live snapshot of orders, payments and stock.</p>
+        </div>
+        <div class="row-actions">
+            <a class="btn btn-outline btn-sm" href="/admin/online-orders">Online orders</a>
+            <a class="btn btn-sm" href="/admin/pos">New counter sale</a>
+        </div>
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-card accent">
+            <div class="s-ico">৳</div>
+            <div class="s-label">Today's revenue</div>
+            <div class="s-value">৳@_summary.TodayRevenue.ToString("N0")</div>
+            <div class="s-meta">@_summary.TodayOrders order@(_summary.TodayOrders == 1 ? "" : "s") today</div>
+        </div>
+        <div class="stat-card">
+            <div class="s-ico">◍</div>
+            <div class="s-label">Total revenue</div>
+            <div class="s-value">৳@_summary.TotalRevenue.ToString("N0")</div>
+            <div class="s-meta">@_summary.TotalOrders orders lifetime</div>
+        </div>
+        <div class="stat-card">
+            <div class="s-ico">◉</div>
+            <div class="s-label">Active orders</div>
+            <div class="s-value">@_summary.PendingOrders</div>
+            <div class="s-meta">@_summary.OnlineOrders online · @_summary.CounterOrders counter</div>
+        </div>
+        <div class="stat-card gold">
+            <div class="s-ico">▤</div>
+            <div class="s-label">Catalog</div>
+            <div class="s-value">@_summary.TotalProducts</div>
+            <div class="s-meta">@_summary.TotalCustomers customers · @_summary.LowStockCount low stock</div>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head">
+                <h3>Revenue · last 7 days</h3>
+                <span class="badge badge-delivered">Paid payments</span>
+            </div>
+            <div class="panel-body">
+                @{
+                    var max = _summary.RevenueLast7.Count == 0 ? 0 : _summary.RevenueLast7.Max(p => p.Revenue);
+                    var safeMax = max <= 0 ? 1 : max;
+                }
+                <div class="chart-bars">
+                    @foreach (var point in _summary.RevenueLast7)
+                    {
+                        var h = (int)Math.Max(3, Math.Round((double)(point.Revenue / safeMax) * 100));
+                        <div class="chart-bar">
+                            <span class="bar-val">৳@((point.Revenue / 1000m).ToString("0.#"))k</span>
+                            <div class="bar @(point.Day.Date == DateTime.UtcNow.Date ? "gold" : "")" style="height:@(h)%"></div>
+                            <span class="bar-label">@point.Day.ToLocalTime().ToString("ddd")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><h3>Top products</h3><a class="link-arrow" href="/admin/products">Catalog</a></div>
+            <div class="panel-body" style="padding-top:8px">
+                @if (_summary.TopProducts.Count == 0)
+                {
+                    <p class="muted small">No sales recorded yet.</p>
+                }
+                else
+                {
+                    <div class="list-mini">
+                        @foreach (var p in _summary.TopProducts)
+                        {
+                            <div class="row">
+                                <div>
+                                    <div class="l">@p.Name</div>
+                                    <div class="s">@p.Quantity sold</div>
+                                </div>
+                                <div class="amount-strong">৳@p.Revenue.ToString("N0")</div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head">
+                <h3>Recent orders</h3>
+                <a class="link-arrow" href="/admin/online-orders">View all</a>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Order</th><th>Customer</th><th>Channel</th><th>Total</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var o in _summary.RecentOrders)
+                        {
+                            <tr>
+                                <td>
+                                    <a class="cell-main" href="/admin/order/@o.Id">@o.OrderNumber</a>
+                                    <div class="cell-sub">@o.CreatedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</div>
+                                </td>
+                                <td>@o.ContactName<div class="cell-sub">@o.ContactPhone</div></td>
+                                <td><span class="badge badge-@o.Channel.ToString().ToLower()">@o.Channel</span></td>
+                                <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
+                                <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><h3>Low stock alerts</h3><span class="badge badge-partial">@_summary.LowStockCount</span></div>
+            <div class="panel-body" style="padding-top:8px">
+                @if (_summary.LowStock.Count == 0)
+                {
+                    <p class="muted small">All variants are healthy.</p>
+                }
+                else
+                {
+                    <div class="list-mini">
+                        @foreach (var s in _summary.LowStock)
+                        {
+                            <div class="row">
+                                <div>
+                                    <div class="l">@s.ProductName</div>
+                                    <div class="s">@s.Options · @s.Sku</div>
+                                </div>
+                                <span class="badge @(s.StockQuantity <= 0 ? "badge-cancelled" : "badge-partial")">@s.StockQuantity left</span>
+                            </div>
+                        }
+                    </div>
+                    <a class="btn btn-outline btn-sm" href="/admin/products" style="margin-top:14px">Manage stock</a>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardSummary? _summary;
+
+    protected override async Task OnInitializedAsync() => _summary = await DashboardMgr.GetSummaryAsync();
+}

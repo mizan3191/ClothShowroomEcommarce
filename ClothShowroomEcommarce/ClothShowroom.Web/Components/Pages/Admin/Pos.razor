@@ -1,0 +1,303 @@
+@page "/admin/pos"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@using System.Security.Claims
+@inject IProductManager Products
+@inject IOrderManager Orders
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Counter sale — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Point of sale</span>
+        <h1 style="font-size:2.3rem">New counter sale</h1>
+        <p class="muted">Build a walk-in order and collect payment at the showroom counter.</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/admin/counter-orders">Counter order history</a>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="pos-grid">
+    <div class="panel">
+        <div class="panel-head">
+            <h3>Products</h3>
+            <input class="input" style="max-width:260px" placeholder="Search products…" @bind="_search" @bind:event="oninput" @onkeyup="OnKey" />
+        </div>
+        <div class="panel-body">
+            @if (_filtered.Count == 0)
+            {
+                <div class="table-empty"><div class="e-ico">◍</div>No products match.</div>
+            }
+            else
+            {
+                <div class="pos-products">
+                    @foreach (var p in _filtered)
+                    {
+                        <button class="pos-item" @onclick="() => OpenProduct(p)">
+                            <img src="@p.ImageUrl" alt="@p.Name" />
+                            <div class="pi-body">
+                                <span class="pi-name">@p.Name</span>
+                                <span class="pi-meta">@string.Join(" · ", p.Variants.Where(v => v.IsActive).Select(v => v.Size).Distinct().Take(4))</span>
+                                <span class="pi-price">৳@p.EffectivePrice.ToString("N0")</span>
+                            </div>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="panel pos-cart">
+        <div class="panel-head">
+            <h3>Sale basket</h3>
+            <span class="badge">@_lines.Sum(l => l.Quantity) item(s)</span>
+        </div>
+        <div class="panel-body">
+            @if (_lines.Count == 0)
+            {
+                <div class="table-empty" style="padding:30px 10px"><div class="e-ico">⌗</div>Select products to begin.</div>
+            }
+            else
+            {
+                <div class="pos-lines">
+                    @foreach (var line in _lines.ToList())
+                    {
+                        <div class="pos-line">
+                            <div style="flex:1">
+                                <div class="pl-name">@line.Name</div>
+                                <div class="pl-meta">@line.Options · ৳@line.Price.ToString("N0")</div>
+                            </div>
+                            <div class="pl-qty">
+                                <button @onclick="() => ChangeQty(line, -1)">−</button>
+                                <span>@line.Quantity</span>
+                                <button @onclick="() => ChangeQty(line, 1)">+</button>
+                            </div>
+                            <div class="amount-strong">৳@line.LineTotal.ToString("N0")</div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Customer name</label>
+                    <input class="input" @bind="_customerName" placeholder="Walk-in Customer" />
+                </div>
+                <div class="field">
+                    <label>Phone</label>
+                    <input class="input" @bind="_phone" placeholder="01XXXXXXXXX" />
+                </div>
+            </div>
+            <div class="field">
+                <label>Discount (৳)</label>
+                <input class="input" type="number" step="1" min="0" @bind="_discount" />
+            </div>
+
+            <div class="summary-row"><span>Subtotal</span><span>৳@Subtotal.ToString("N0")</span></div>
+            <div class="summary-row"><span>Discount</span><span>− ৳@_discount.ToString("N0")</span></div>
+            <div class="pos-total"><span>Total</span><span>৳@Total.ToString("N0")</span></div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Payment method</label>
+                    <select class="select" @bind="_method">
+                        @foreach (var m in Enum.GetValues<PaymentMethod>())
+                        {
+                            <option value="@m">@m</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Amount received</label>
+                    <input class="input" type="number" step="1" @bind="_amountPaid" />
+                </div>
+            </div>
+
+            <button class="btn btn-block" @onclick="Checkout" disabled="@(_busy || _lines.Count == 0)">
+                @(_busy ? "Processing…" : "Complete sale")
+            </button>
+            <button class="btn btn-ghost btn-block" @onclick="Clear" style="margin-top:6px">Clear basket</button>
+        </div>
+    </div>
+</div>
+
+@if (_picking is not null)
+{
+    <div class="modal-backdrop" @onclick="ClosePicker">
+        <div class="modal-card" @onclick:stopPropagation>
+            <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">
+                <img src="@_picking.ImageUrl" alt="@_picking.Name" style="width:64px;height:74px;border-radius:10px;object-fit:cover" />
+                <div>
+                    <h3 style="margin:0">@_picking.Name</h3>
+                    <div class="muted small">Choose a size / colour</div>
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+                @foreach (var v in _picking.Variants.Where(v => v.IsActive).OrderBy(v => v.Size))
+                {
+                    <button class="chip" style="display:flex;justify-content:space-between;width:100%"
+                            disabled="@(v.StockQuantity <= 0)"
+                            @onclick="() => PickVariant(v)">
+                        <span>@v.Size · @v.Color</span>
+                        <span>৳@v.Price.ToString("N0") · @v.StockQuantity left</span>
+                    </button>
+                }
+            </div>
+            <div class="modal-actions"><button class="btn btn-outline btn-sm" @onclick="ClosePicker">Cancel</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Product> _all = new();
+    private List<PosLine> _lines = new();
+    private Product? _picking;
+    private string _search = "";
+    private string _customerName = "";
+    private string _phone = "";
+    private decimal _discount;
+    private decimal _amountPaid;
+    private PaymentMethod _method = PaymentMethod.Cash;
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+
+    private List<Product> _filtered => string.IsNullOrWhiteSpace(_search)
+        ? _all
+        : _all.Where(p => p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || p.Brand.Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private decimal Subtotal => _lines.Sum(l => l.LineTotal);
+    private decimal Total => Math.Max(0, Subtotal - _discount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = (await Products.GetAllAsync()).Where(p => p.IsActive).ToList();
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Task.CompletedTask;
+    }
+
+    private void OpenProduct(Product p)
+    {
+        if (p.Variants.Count(v => v.IsActive && v.StockQuantity > 0) == 1)
+        {
+            PickVariant(p.Variants.First(v => v.IsActive && v.StockQuantity > 0));
+            return;
+        }
+        _picking = p;
+    }
+
+    private void ClosePicker() => _picking = null;
+
+    private void PickVariant(ProductVariant v)
+    {
+        if (_picking is null) return;
+        var existing = _lines.FirstOrDefault(l => l.VariantId == v.Id);
+        if (existing is null)
+        {
+            _lines.Add(new PosLine
+            {
+                VariantId = v.Id,
+                Name = _picking.Name,
+                Options = $"{v.Size} / {v.Color}".Trim(' ', '/'),
+                Price = v.Price,
+                Quantity = 1,
+                MaxStock = v.StockQuantity
+            });
+        }
+        else if (existing.Quantity < existing.MaxStock)
+        {
+            existing.Quantity++;
+        }
+        _picking = null;
+        _message = null;
+    }
+
+    private void ChangeQty(PosLine line, int delta)
+    {
+        line.Quantity = Math.Clamp(line.Quantity + delta, 0, line.MaxStock);
+        if (line.Quantity == 0) _lines.Remove(line);
+    }
+
+    private void Clear()
+    {
+        _lines.Clear();
+        _discount = 0;
+        _amountPaid = 0;
+        _customerName = "";
+        _phone = "";
+        _message = null;
+    }
+
+    private async Task Checkout()
+    {
+        if (_lines.Count == 0) return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            var state = await AuthState.GetAuthenticationStateAsync();
+            var by = state.User.FindFirst(ClaimTypes.GivenName)?.Value ?? state.User.Identity?.Name ?? "cashier";
+
+            var request = new PlaceOrderRequest
+            {
+                CustomerName = string.IsNullOrWhiteSpace(_customerName) ? "Walk-in Customer" : _customerName,
+                Phone = _phone,
+                Channel = OrderChannel.Counter,
+                HandledBy = by,
+                Discount = _discount,
+                DeliveryCharge = 0,
+                Lines = _lines.Select(l => new PlaceOrderLine { VariantId = l.VariantId, Quantity = l.Quantity }).ToList()
+            };
+
+            var (order, error) = await Orders.PlaceAsync(request);
+            if (order is null)
+            {
+                _error = true;
+                _message = error ?? "Sale could not be completed.";
+                return;
+            }
+
+            var paid = _amountPaid <= 0 ? order.TotalAmount : Math.Min(_amountPaid, order.TotalAmount);
+            if (paid > 0)
+            {
+                var (ok, payErr) = await Orders.CollectPaymentAsync(order.Id, paid, _method, by, "", "Counter sale");
+                if (!ok)
+                {
+                    _error = true;
+                    _message = $"Sale created but payment failed: {payErr}";
+                    return;
+                }
+            }
+
+            _error = false;
+            _message = $"Sale {order.OrderNumber} completed · ৳{paid:N0} collected.";
+            _lines.Clear();
+            _discount = 0;
+            _amountPaid = 0;
+            _customerName = "";
+            _phone = "";
+            _all = (await Products.GetAllAsync()).Where(p => p.IsActive).ToList();
+        }
+        finally { _busy = false; }
+    }
+
+    private class PosLine
+    {
+        public int VariantId { get; set; }
+        public string Name { get; set; } = "";
+        public string Options { get; set; } = "";
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
+        public int MaxStock { get; set; }
+        public decimal LineTotal => Price * Quantity;
+    }
+}

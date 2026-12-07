@@ -1,0 +1,150 @@
+@page "/admin/products"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IProductManager Products
+@inject ICategoryManager Categories
+
+<PageTitle>Products — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Catalog</span>
+        <h1 style="font-size:2.3rem">Products</h1>
+        <p class="muted">Manage products, variants, pricing and stock.</p>
+    </div>
+    <a class="btn" href="/admin/products/new">+ New product</a>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card"><div class="s-label">Products</div><div class="s-value">@_all.Count</div><div class="s-meta">@_all.Count(p => p.IsActive) active</div></div>
+    <div class="stat-card"><div class="s-label">Variants</div><div class="s-value">@_all.Sum(p => p.Variants.Count)</div><div class="s-meta">@_all.Sum(p => p.Variants.Sum(v => v.StockQuantity)) units in stock</div></div>
+    <div class="stat-card accent"><div class="s-label">Featured</div><div class="s-value">@_all.Count(p => p.IsFeatured)</div><div class="s-meta">Shown on storefront home</div></div>
+    <div class="stat-card gold"><div class="s-label">Low stock</div><div class="s-value">@LowStockCount</div><div class="s-meta">Variants at or below threshold</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>All products</h2>
+        <div class="tools">
+            <input class="input" style="min-width:230px" placeholder="Search name, brand, fabric…" @bind="_search" @bind:event="oninput" @onkeyup="OnKey" />
+            <select class="select" style="min-width:170px" @bind="_category" @bind:event="onchange">
+                <option value="">All categories</option>
+                @foreach (var parent in _topCategories)
+                {
+                    <optgroup label="@parent.Name">
+                        <option value="@parent.Id">@parent.Name (all)</option>
+                        @foreach (var ch in parent.Children.OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name))
+                        {
+                            <option value="@ch.Id">@ch.Name</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (_filtered.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">▤</div><strong>No products found</strong><p class="small">Add your first product to get started.</p><a class="btn btn-sm" href="/admin/products/new" style="margin-top:12px">New product</a></div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Product</th><th>Category</th><th>Price</th><th>Variants</th><th>Stock</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _filtered)
+                    {
+                        <tr>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:11px">
+                                    <img class="table-thumb" src="@p.ImageUrl" alt="@p.Name" />
+                                    <div>
+                                        <div class="cell-main">@p.Name</div>
+                                        <div class="cell-sub">@p.Brand @(p.IsFeatured ? "· Featured" : "")</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>@(p.Category is null ? "—" : (p.Category.ParentCategory is null ? p.Category.Name : $"{p.Category.ParentCategory.Name} · {p.Category.Name}"))</td>
+                            <td>
+                                <div class="amount-strong">৳@p.EffectivePrice.ToString("N0")</div>
+                                @if (p.HasDiscount)
+                                {
+                                    <div class="cell-sub"><s>৳@p.BasePrice.ToString("N0")</s></div>
+                                }
+                            </td>
+                            <td>@p.Variants.Count</td>
+                            <td>
+                                <span class="badge @(p.TotalStock <= 0 ? "badge-cancelled" : p.TotalStock < 10 ? "badge-partial" : "badge-delivered")">@p.TotalStock</span>
+                            </td>
+                            <td><span class="badge @(p.IsActive ? "badge-delivered" : "badge-cancelled")">@(p.IsActive ? "Active" : "Hidden")</span></td>
+                            <td>
+                                <div class="row-actions">
+                                    <a class="btn btn-outline btn-sm" href="/admin/products/@p.Id/edit">Edit</a>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => Toggle(p)">@(p.IsActive ? "Hide" : "Show")</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Product> _all = new();
+    private List<Category> _categories = new();
+    private string _search = "";
+    private string _category = "";
+    private string? _message;
+    private bool _error;
+
+    private int LowStockCount => _all.Sum(p => p.Variants.Count(v => v.IsActive && v.StockQuantity <= v.LowStockThreshold));
+
+    private List<Category> _topCategories => _categories
+        .Where(c => c.ParentCategoryId is null)
+        .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
+        .ToList();
+
+    private List<Product> _filtered => _all.Where(p =>
+            (string.IsNullOrWhiteSpace(_search)
+                || p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || p.Brand.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                || p.Fabric.Contains(_search, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(_category)
+                || p.CategoryId?.ToString() == _category
+                || p.Category?.ParentCategoryId?.ToString() == _category))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _all = await Products.GetAllAsync();
+        _categories = await Categories.GetAllAsync();
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        await Task.CompletedTask;
+    }
+
+    private async Task Toggle(Product p)
+    {
+        var (ok, err) = await Products.SetActiveAsync(p.Id, !p.IsActive);
+        _error = !ok;
+        _message = ok ? $"{p.Name} is now {(p.IsActive ? "hidden" : "active")}." : err;
+        await LoadAsync();
+    }
+}

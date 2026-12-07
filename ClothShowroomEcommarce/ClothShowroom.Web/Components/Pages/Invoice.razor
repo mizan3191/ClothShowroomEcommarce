@@ -1,54 +1,89 @@
 @page "/invoice/{Id:int}"
+@layout EmptyLayout
 @attribute [Authorize(Policy = "Staff")]
 @inject IOrderManager Orders
 
-<div class="invoice">
-    <header class="inv-header">
-        <h1>ClothShowroom</h1>
-        <p>123 Showroom Road, Dhaka, Bangladesh</p>
-        <p>Phone: +880 1XXXXXXXXX</p>
-    </header>
-    @if (_order is null) { <p>Loading...</p> }
+<PageTitle>Invoice @_order?.OrderNumber — Clothique</PageTitle>
+
+<div style="max-width:820px;margin:30px auto;padding:0 16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+        <a class="btn btn-outline btn-sm" href="/admin/order/@Id">← Back to order</a>
+        <a class="btn btn-sm" href="/api/invoice/@Id/pdf" target="_blank">Download PDF</a>
+    </div>
+
+    @if (_order is null)
+    {
+        <div class="empty-state"><div class="e-ico">◌</div><h3>Invoice not found</h3></div>
+    }
     else
     {
-        <section class="inv-info">
-            <div><strong>Invoice #:</strong> @_order.Id</div>
-            <div><strong>Date:</strong> @_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
-            <div><strong>Customer:</strong> @_order.Customer?.FullName</div>
-            <div><strong>Phone:</strong> @_order.Customer?.Phone</div>
-            <div><strong>Address:</strong> @_order.Customer?.Address</div>
-            <div><strong>Status:</strong> @_order.Status</div>
-        </section>
-        <table class="table">
-            <thead><tr><th>Item</th><th>SKU</th><th>Options</th><th>Price</th><th>Qty</th><th>Line</th></tr></thead>
-            <tbody>
-            @foreach (var i in _order.Items)
-            {
-                <tr><td>@i.ProductName</td><td>@i.Sku</td><td>@i.Options</td><td>৳@i.UnitPrice.ToString("N0")</td><td>@i.Quantity</td><td>৳@i.LineTotal.ToString("N0")</td></tr>
-            }
-            </tbody>
-        </table>
-        <div class="inv-total"><strong>Total: ৳@_order.TotalAmount.ToString("N0")</strong></div>
-        <h3>Payments</h3>
-        <table class="table">
-            <thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Collected By</th><th>Note</th></tr></thead>
-            <tbody>
-            @foreach (var p in _order.Payments)
-            {
-                <tr><td>@p.PaidAt.ToLocalTime().ToString("dd MMM yyyy")</td><td>@p.Method</td><td>৳@p.Amount.ToString("N0")</td><td>@p.CollectedBy</td><td>@p.Note</td></tr>
-            }
-            </tbody>
-        </table>
-        <div class="inv-paid"><strong>Paid: ৳@_order.Payments.Sum(p=>p.Amount).ToString("N0")</strong> | <strong>Due: ৳@((_order.TotalAmount - _order.Payments.Sum(p=>p.Amount)).ToString("N0"))</strong></div>
-        <footer class="inv-footer">
-            <p>Thank you for shopping with ClothShowroom. Please keep this invoice for your records.</p>
-        </footer>
-        <button class="btn" onclick="window.print()">Print Invoice</button>
+        <div class="card" style="padding:38px">
+            <div style="display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:22px">
+                <div class="brand-lockup">
+                    <span class="brand-mark">C</span>
+                    <span>
+                        <span class="brand-name">CLOTHIQUE</span>
+                        <span class="brand-sub">Cloth Showroom</span>
+                    </span>
+                </div>
+                <div style="text-align:right">
+                    <h1 style="font-size:1.9rem">Invoice</h1>
+                    <div class="muted small">@_order.OrderNumber</div>
+                    <div class="muted small">@_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:22px 0">
+                <div>
+                    <div class="eyebrow">Billed to</div>
+                    <div class="cell-main" style="font-size:1.05rem;margin-top:6px">@_order.ContactName</div>
+                    <div class="muted small">@_order.ContactPhone</div>
+                    <div class="muted small">@_order.DeliveryAddress</div>
+                    <div class="muted small">@_order.City</div>
+                </div>
+                <div style="text-align:right">
+                    <div class="eyebrow" style="justify-content:flex-end">Showroom</div>
+                    <div class="small" style="margin-top:6px">123 Showroom Road, Dhaka</div>
+                    <div class="muted small">+880 1700 000000</div>
+                    <div class="muted small">hello@clothique.local</div>
+                </div>
+            </div>
+
+            <table class="data-table">
+                <thead><tr><th>Item</th><th>Options</th><th>Price</th><th>Qty</th><th class="text-right">Line</th></tr></thead>
+                <tbody>
+                    @foreach (var i in _order.Items)
+                    {
+                        <tr>
+                            <td><div class="cell-main">@i.ProductName</div><div class="cell-sub">@i.Sku</div></td>
+                            <td>@i.Options</td>
+                            <td>৳@i.UnitPrice.ToString("N0")</td>
+                            <td>@i.Quantity</td>
+                            <td class="text-right amount-strong">৳@i.LineTotal.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div style="max-width:320px;margin-left:auto;margin-top:18px">
+                <div class="summary-row"><span>Subtotal</span><span>৳@_order.Subtotal.ToString("N0")</span></div>
+                <div class="summary-row"><span>Delivery</span><span>৳@_order.DeliveryCharge.ToString("N0")</span></div>
+                <div class="summary-row"><span>Discount</span><span>− ৳@_order.Discount.ToString("N0")</span></div>
+                <div class="summary-row total"><span>Total</span><span>৳@_order.TotalAmount.ToString("N0")</span></div>
+                <div class="summary-row"><span>Paid</span><span>৳@_order.PaidAmount.ToString("N0")</span></div>
+                <div class="summary-row"><span>Due</span><span>৳@_order.DueAmount.ToString("N0")</span></div>
+            </div>
+
+            <div style="text-align:center;margin-top:30px;color:var(--muted);font-size:.82rem">
+                Thank you for shopping with Clothique. Exchange within 7 days with receipt.
+            </div>
+        </div>
     }
 </div>
 
 @code {
     [Parameter] public int Id { get; set; }
     private Order? _order;
+
     protected override async Task OnInitializedAsync() => _order = await Orders.GetAsync(Id);
 }

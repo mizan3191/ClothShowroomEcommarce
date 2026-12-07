@@ -1,0 +1,207 @@
+@page "/admin/categories"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject ICategoryManager Categories
+
+<PageTitle>Categories — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Catalog</span>
+        <h1 style="font-size:2.3rem">Categories</h1>
+        <p class="muted">Organise the collection into storefront edits. Subcategories go one level deep.</p>
+    </div>
+    <button class="btn" @onclick="() => OpenEditor(null)">+ New category</button>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>All categories</h2>
+        <span class="badge">@_categories.Count total · @_categories.Count(c => c.ParentCategoryId is null) top-level</span>
+    </div>
+    @if (_rows.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">▦</div>No categories yet.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>Category</th><th>Slug</th><th>Parent</th><th>Products</th><th>Order</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var (c, depth) in _rows)
+                    {
+                        <tr>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:11px;padding-left:@(depth * 24)px">
+                                    @if (depth > 0)
+                                    {
+                                        <span style="color:var(--gold);font-size:1rem">↳</span>
+                                    }
+                                    <img class="table-thumb" src="@c.ImageUrl" alt="@c.Name" />
+                                    <div>
+                                        <div class="cell-main">@c.Name @if (depth > 0) { <span class="badge" style="margin-left:6px">Sub</span> }</div>
+                                        <div class="cell-sub">@c.Description</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="cell-sub">@c.Slug</td>
+                            <td class="cell-sub">@(c.ParentCategoryId is null ? "—" : _categories.FirstOrDefault(x => x.Id == c.ParentCategoryId)?.Name ?? "—")</td>
+                            <td>@c.ActiveProductCount active</td>
+                            <td>@c.DisplayOrder</td>
+                            <td><span class="badge @(c.IsActive ? "badge-delivered" : "badge-cancelled")">@(c.IsActive ? "Active" : "Hidden")</span></td>
+                            <td>
+                                <div class="row-actions">
+                                    <button class="btn btn-outline btn-sm" @onclick="() => OpenEditor(c)">Edit</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => Toggle(c)">@(c.IsActive ? "Hide" : "Show")</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (_editing is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseEditor">
+        <div class="modal-card" @onclick:stopPropagation>
+            <h3>@(_editing.Id == 0 ? "New category" : "Edit category")</h3>
+            <div class="field">
+                <label>Name *</label>
+                <input class="input" @bind="_editing.Name" placeholder="e.g. Men's Fashion" />
+            </div>
+            <div class="field">
+                <label>Parent category</label>
+                <select class="select" @bind="_editing.ParentCategoryId" disabled="@_hasChildren">
+                    <option value="">— Top level —</option>
+                    @foreach (var p in _parentOptions)
+                    {
+                        <option value="@p.Id">@p.Name</option>
+                    }
+                </select>
+                <div class="small muted">Leave empty to create a top-level collection. Subcategories appear as chips inside their parent.</div>
+                @if (_editing.Id != 0 && _hasChildren)
+                {
+                    <div class="form-note" style="margin-top:8px">This category has subcategories, so it must stay top-level.</div>
+                }
+            </div>
+            <div class="field">
+                <label>Description</label>
+                <textarea class="textarea" @bind="_editing.Description"></textarea>
+            </div>
+            <div class="field">
+                <label>Image URL</label>
+                <input class="input" @bind="_editing.ImageUrl" placeholder="/images/cat-mens.svg" />
+            </div>
+            <div class="field-row">
+                <div class="field">
+                    <label>Display order</label>
+                    <input class="input" type="number" @bind="_editing.DisplayOrder" />
+                </div>
+                <div class="field">
+                    <label>&nbsp;</label>
+                    <label style="display:flex;align-items:center;gap:9px;font-size:.85rem;height:44px"><input type="checkbox" @bind="_editing.IsActive" /> Active</label>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" @onclick="CloseEditor">Cancel</button>
+                <button class="btn btn-sm" @onclick="Save">Save category</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Category> _categories = new();
+    private List<(Category Category, int Depth)> _rows = new();
+    private Category? _editing;
+    private string? _message;
+    private bool _error;
+
+    private bool _hasChildren => _editing is not null && _categories.Any(c => c.ParentCategoryId == _editing.Id);
+
+    private List<Category> _parentOptions => _categories
+        .Where(c => c.ParentCategoryId is null && c.Id != _editing?.Id)
+        .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
+        .ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _categories = await Categories.GetAllAsync();
+        _rows = new List<(Category, int)>();
+
+        foreach (var parent in _categories.Where(c => c.ParentCategoryId is null).OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name))
+        {
+            _rows.Add((parent, 0));
+            foreach (var child in parent.Children.OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name))
+                _rows.Add((child, 1));
+        }
+
+        foreach (var orphan in _categories.Where(c => c.ParentCategoryId is not null && _categories.All(p => p.Id != c.ParentCategoryId)))
+            _rows.Add((orphan, 1));
+    }
+
+    private void OpenEditor(Category? c)
+    {
+        _editing = c is null
+            ? new Category { IsActive = true, DisplayOrder = _categories.Count(c => c.ParentCategoryId is null) + 1, ImageUrl = "/images/cat-mens.svg" }
+            : new Category
+            {
+                Id = c.Id,
+                Name = c.Name,
+                Description = c.Description,
+                ImageUrl = c.ImageUrl,
+                DisplayOrder = c.DisplayOrder,
+                IsActive = c.IsActive,
+                ParentCategoryId = c.ParentCategoryId
+            };
+    }
+
+    private void CloseEditor() => _editing = null;
+
+    private async Task Save()
+    {
+        if (_editing is null) return;
+
+        if (_hasChildren && _editing.ParentCategoryId is not null)
+        {
+            _error = true;
+            _message = "This category has subcategories and must stay top-level.";
+            return;
+        }
+
+        if (_editing.Id == 0)
+        {
+            var (created, err) = await Categories.CreateAsync(_editing);
+            _error = created is null;
+            _message = created is null ? err : "Category created.";
+        }
+        else
+        {
+            var (ok, err) = await Categories.UpdateAsync(_editing);
+            _error = !ok;
+            _message = ok ? "Category saved." : err;
+        }
+
+        if (!_error) _editing = null;
+        await LoadAsync();
+    }
+
+    private async Task Toggle(Category c)
+    {
+        var (ok, err) = await Categories.SetActiveAsync(c.Id, !c.IsActive);
+        _error = !ok;
+        _message = ok ? $"{c.Name} updated." : err;
+        await LoadAsync();
+    }
+}

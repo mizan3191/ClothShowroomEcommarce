@@ -7,6 +7,7 @@ public class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
+    public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<Customer> Customers => Set<Customer>();
@@ -14,15 +15,33 @@ public class AppDbContext : DbContext
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Category>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(150);
+            e.Property(x => x.Slug).HasMaxLength(170);
+            e.Property(x => x.ImageUrl).HasMaxLength(500);
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.HasOne(x => x.ParentCategory).WithMany(c => c.Children)
+                .HasForeignKey(x => x.ParentCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<Product>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Slug).HasMaxLength(220);
+            e.Property(x => x.Brand).HasMaxLength(120);
+            e.Property(x => x.Fabric).HasMaxLength(120);
+            e.Property(x => x.ImageUrl).HasMaxLength(500);
             e.Property(x => x.BasePrice).HasPrecision(18, 2);
+            e.Property(x => x.DiscountPrice).HasPrecision(18, 2);
             e.HasIndex(x => x.Slug).IsUnique();
+            e.HasOne(x => x.Category).WithMany(c => c.Products).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<ProductVariant>(e =>
@@ -40,11 +59,24 @@ public class AppDbContext : DbContext
             e.Property(x => x.FullName).HasMaxLength(200);
             e.Property(x => x.Phone).HasMaxLength(40);
             e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Notes).HasMaxLength(500);
         });
 
         modelBuilder.Entity<Order>(e =>
         {
+            e.Property(x => x.OrderNumber).HasMaxLength(40);
+            e.Property(x => x.Subtotal).HasPrecision(18, 2);
+            e.Property(x => x.DeliveryCharge).HasPrecision(18, 2);
+            e.Property(x => x.Discount).HasPrecision(18, 2);
             e.Property(x => x.TotalAmount).HasPrecision(18, 2);
+            e.Property(x => x.ContactName).HasMaxLength(200);
+            e.Property(x => x.ContactPhone).HasMaxLength(40);
+            e.Property(x => x.DeliveryAddress).HasMaxLength(500);
+            e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.HandledBy).HasMaxLength(120);
+            e.HasIndex(x => x.OrderNumber).IsUnique();
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
         });
 
@@ -53,6 +85,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.ProductName).HasMaxLength(200);
             e.Property(x => x.Sku).HasMaxLength(80);
             e.Property(x => x.Options).HasMaxLength(200);
+            e.Property(x => x.ImageUrl).HasMaxLength(500);
             e.Property(x => x.UnitPrice).HasPrecision(18, 2);
             e.HasOne<Order>().WithMany(o => o.Items).HasForeignKey(x => x.OrderId);
         });
@@ -61,6 +94,7 @@ public class AppDbContext : DbContext
         {
             e.Property(x => x.Amount).HasPrecision(18, 2);
             e.Property(x => x.CollectedBy).HasMaxLength(100);
+            e.Property(x => x.Reference).HasMaxLength(120);
             e.Property(x => x.Note).HasMaxLength(500);
             e.HasOne<Order>().WithMany(o => o.Payments).HasForeignKey(x => x.OrderId);
         });
@@ -69,9 +103,30 @@ public class AppDbContext : DbContext
         {
             e.Property(x => x.Username).HasMaxLength(80);
             e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.Phone).HasMaxLength(40);
             e.Property(x => x.PasswordHash).HasMaxLength(500);
             e.Property(x => x.Role).HasMaxLength(30);
+            e.Property(x => x.AllowedPages).HasMaxLength(500);
             e.HasIndex(x => x.Username).IsUnique();
+        });
+
+        modelBuilder.Entity<ChatConversation>(e =>
+        {
+            e.Property(x => x.VisitorKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.CustomerName).HasMaxLength(150);
+            e.HasIndex(x => x.VisitorKey);
+            e.HasIndex(x => x.LastMessageAt);
+            e.HasMany(x => x.Messages).WithOne(m => m.Conversation)
+                .HasForeignKey(m => m.ChatConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatMessage>(e =>
+        {
+            e.Property(x => x.AuthorName).HasMaxLength(150);
+            e.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+            e.HasIndex(x => x.ChatConversationId);
         });
     }
 }
