@@ -10,6 +10,8 @@ public class AppDbContext : DbContext
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<StoredImage> StoredImages => Set<StoredImage>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
@@ -20,6 +22,13 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<StoredImage>(e =>
+        {
+            e.Property(x => x.FileName).HasMaxLength(260).IsRequired();
+            e.Property(x => x.ContentType).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Data).IsRequired();
+        });
+
         modelBuilder.Entity<Category>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(150);
@@ -29,6 +38,9 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.ParentCategory).WithMany(c => c.Children)
                 .HasForeignKey(x => x.ParentCategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.StoredImage).WithMany()
+                .HasForeignKey(x => x.StoredImageId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Product>(e =>
@@ -42,6 +54,17 @@ public class AppDbContext : DbContext
             e.Property(x => x.DiscountPrice).HasPrecision(18, 2);
             e.HasIndex(x => x.Slug).IsUnique();
             e.HasOne(x => x.Category).WithMany(c => c.Products).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ProductImage>(e =>
+        {
+            e.HasOne(x => x.Product).WithMany(p => p.Images)
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.StoredImage).WithMany()
+                .HasForeignKey(x => x.StoredImageId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ProductId, x.DisplayOrder });
         });
 
         modelBuilder.Entity<ProductVariant>(e =>

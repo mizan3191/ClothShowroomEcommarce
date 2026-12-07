@@ -63,3 +63,11 @@ public class DashboardSummary
     public List<LowStockDto> LowStock { get; set; } = new();
     public List<RevenuePointDto> RevenueLast7 { get; set; } = new();
 }
+
+public class ImageUploadRequest
+{
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public byte[] Data { get; set; } = Array.Empty<byte>();
+    public bool IsPrimary { get; set; }
+}

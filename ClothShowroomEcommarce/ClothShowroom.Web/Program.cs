@@ -1,5 +1,6 @@
 using ClothShowroom.DataAccess;
 using ClothShowroom.DataAccess.DependencyInjection;
+using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Web.Components;
 using ClothShowroom.Web.Security;
@@ -14,7 +15,11 @@ using ClothShowroom.Web.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .AddHubOptions(options =>
+    {
+        options.MaximumReceiveMessageSize = 10 * 1024 * 1024;
+    });
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -85,6 +90,14 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapGet("/api/images/{id:int}", async (int id, IImageManager images, HttpContext ctx) =>
+{
+    var img = await images.GetAsync(id);
+    if (img is null) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
+    return Results.File(img.Data, img.ContentType);
+});
 
 app.MapGet("/api/invoice/{id:int}/pdf", async (int id, InvoicePdfService svc) =>
 {

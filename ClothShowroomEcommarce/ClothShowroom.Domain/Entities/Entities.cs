@@ -3,6 +3,16 @@ namespace ClothShowroom.Domain.Entities;
 using System.ComponentModel.DataAnnotations.Schema;
 using ClothShowroom.Domain.Enums;
 
+public class StoredImage
+{
+    public int Id { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public byte[] Data { get; set; } = Array.Empty<byte>();
+    public long Size { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class Category
 {
     public int Id { get; set; }
@@ -10,6 +20,8 @@ public class Category
     public string Slug { get; set; } = "";
     public string Description { get; set; } = "";
     public string ImageUrl { get; set; } = "";
+    public int? StoredImageId { get; set; }
+    public StoredImage? StoredImage { get; set; }
     public int DisplayOrder { get; set; }
     public bool IsActive { get; set; } = true;
     public int? ParentCategoryId { get; set; }
@@ -41,10 +53,24 @@ public class Product
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
     public List<ProductVariant> Variants { get; set; } = new();
+    public List<ProductImage> Images { get; set; } = new();
 
     [NotMapped] public decimal EffectivePrice => DiscountPrice is > 0 ? DiscountPrice.Value : BasePrice;
     [NotMapped] public int TotalStock => Variants.Sum(v => v.StockQuantity);
     [NotMapped] public bool HasDiscount => DiscountPrice is > 0 && DiscountPrice < BasePrice;
+}
+
+public class ProductImage
+{
+    public int Id { get; set; }
+    public int ProductId { get; set; }
+    public Product? Product { get; set; }
+    public int StoredImageId { get; set; }
+    public StoredImage? StoredImage { get; set; }
+    public bool IsPrimary { get; set; }
+    public int DisplayOrder { get; set; }
+
+    [NotMapped] public string Url => $"/api/images/{StoredImageId}";
 }
 
 public class ProductVariant

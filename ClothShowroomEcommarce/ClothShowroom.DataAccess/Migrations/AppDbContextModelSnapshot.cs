@@ -118,12 +118,17 @@ namespace ClothShowroom.DataAccess.Migrations
                         .HasMaxLength(170)
                         .HasColumnType("nvarchar(170)");
 
+                    b.Property<int?>("StoredImageId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ParentCategoryId");
 
                     b.HasIndex("Slug")
                         .IsUnique();
+
+                    b.HasIndex("StoredImageId");
 
                     b.ToTable("Categories");
                 });
@@ -497,6 +502,35 @@ namespace ClothShowroom.DataAccess.Migrations
                     b.ToTable("Products");
                 });
 
+            modelBuilder.Entity("ClothShowroom.Domain.Entities.ProductImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StoredImageId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoredImageId");
+
+                    b.HasIndex("ProductId", "DisplayOrder");
+
+                    b.ToTable("ProductImages");
+                });
+
             modelBuilder.Entity("ClothShowroom.Domain.Entities.ProductVariant", b =>
                 {
                     b.Property<int>("Id")
@@ -546,6 +580,39 @@ namespace ClothShowroom.DataAccess.Migrations
                     b.ToTable("ProductVariants");
                 });
 
+            modelBuilder.Entity("ClothShowroom.Domain.Entities.StoredImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StoredImages");
+                });
+
             modelBuilder.Entity("ClothShowroom.Domain.Entities.Category", b =>
                 {
                     b.HasOne("ClothShowroom.Domain.Entities.Category", "ParentCategory")
@@ -553,7 +620,14 @@ namespace ClothShowroom.DataAccess.Migrations
                         .HasForeignKey("ParentCategoryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ClothShowroom.Domain.Entities.StoredImage", "StoredImage")
+                        .WithMany()
+                        .HasForeignKey("StoredImageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("ParentCategory");
+
+                    b.Navigation("StoredImage");
                 });
 
             modelBuilder.Entity("ClothShowroom.Domain.Entities.ChatMessage", b =>
@@ -606,6 +680,25 @@ namespace ClothShowroom.DataAccess.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("ClothShowroom.Domain.Entities.ProductImage", b =>
+                {
+                    b.HasOne("ClothShowroom.Domain.Entities.Product", "Product")
+                        .WithMany("Images")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ClothShowroom.Domain.Entities.StoredImage", "StoredImage")
+                        .WithMany()
+                        .HasForeignKey("StoredImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("StoredImage");
+                });
+
             modelBuilder.Entity("ClothShowroom.Domain.Entities.ProductVariant", b =>
                 {
                     b.HasOne("ClothShowroom.Domain.Entities.Product", "Product")
@@ -638,6 +731,8 @@ namespace ClothShowroom.DataAccess.Migrations
 
             modelBuilder.Entity("ClothShowroom.Domain.Entities.Product", b =>
                 {
+                    b.Navigation("Images");
+
                     b.Navigation("Variants");
                 });
 #pragma warning restore 612, 618

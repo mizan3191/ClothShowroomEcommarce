@@ -15,12 +15,19 @@ public interface IUserManager
     Task<(bool Ok, string? Error)> ResetPasswordAsync(int id, string newPassword);
 }
 
+public interface IImageManager
+{
+    Task<StoredImage?> GetAsync(int id);
+    Task<(StoredImage? Image, string? Error)> SaveAsync(string fileName, string contentType, byte[] data);
+    Task DeleteIfUnusedAsync(int id);
+}
+
 public interface ICategoryManager
 {
     Task<List<Category>> GetAllAsync(bool activeOnly = false);
     Task<Category?> GetAsync(int id);
-    Task<(Category? Item, string? Error)> CreateAsync(Category category);
-    Task<(bool Ok, string? Error)> UpdateAsync(Category category);
+    Task<(Category? Item, string? Error)> CreateAsync(Category category, ImageUploadRequest? uploadedImage = null);
+    Task<(bool Ok, string? Error)> UpdateAsync(Category category, ImageUploadRequest? uploadedImage = null, bool clearUploadedImage = false);
     Task<(bool Ok, string? Error)> SetActiveAsync(int id, bool active);
 }
 
@@ -31,11 +38,14 @@ public interface IProductManager
     Task<List<Product>> GetAllAsync();
     Task<Product?> GetAsync(int id);
     Task<Product?> GetBySlugAsync(string slug);
-    Task<(Product? Item, string? Error)> CreateAsync(Product product, IEnumerable<ProductVariant> variants);
+    Task<(Product? Item, string? Error)> CreateAsync(Product product, IEnumerable<ProductVariant> variants, IEnumerable<ImageUploadRequest>? images = null);
     Task<(bool Ok, string? Error)> UpdateAsync(Product product);
     Task<(bool Ok, string? Error)> SetActiveAsync(int id, bool active);
     Task<(bool Ok, string? Error)> UpsertVariantAsync(ProductVariant variant);
     Task<(bool Ok, string? Error)> DeleteVariantAsync(int variantId);
+    Task<(List<ProductImage> Added, string? Error)> AddImagesAsync(int productId, IEnumerable<ImageUploadRequest> images);
+    Task<(bool Ok, string? Error)> SetPrimaryImageAsync(int productId, int productImageId);
+    Task<(bool Ok, string? Error)> DeleteImageAsync(int productId, int productImageId);
 }
 
 public interface ICustomerManager

@@ -9,6 +9,7 @@ public static class DataDependencyInjection
     public static IServiceCollection AddDataAccessManagers(this IServiceCollection services)
     {
         services.AddScoped<IUserManager, UserManager>();
+        services.AddScoped<IImageManager, ImageManager>();
         services.AddScoped<ICategoryManager, CategoryManager>();
         services.AddScoped<IProductManager, ProductManager>();
         services.AddScoped<ICustomerManager, CustomerManager>();

@@ -33,8 +33,28 @@
         </div>
 
         <div class="detail-grid">
-            <div class="detail-media">
-                <img src="@_product.ImageUrl" alt="@_product.Name" />
+            <div class="detail-media-wrap">
+                <div class="detail-media">
+                    @if (!string.IsNullOrWhiteSpace(_activeImageUrl))
+                    {
+                        <img src="@_activeImageUrl" alt="@_product.Name" />
+                    }
+                    else
+                    {
+                        <div style="display:grid;place-items:center;height:100%;color:var(--muted)">No image</div>
+                    }
+                </div>
+                @if (_galleryUrls.Count > 1)
+                {
+                    <div class="detail-thumbs">
+                        @foreach (var url in _galleryUrls)
+                        {
+                            <button type="button" class="detail-thumb @(url == _activeImageUrl ? "active" : "")" @onclick="() => _activeImageUrl = url">
+                                <img src="@url" alt="@_product.Name" />
+                            </button>
+                        }
+                    </div>
+                }
             </div>
             <div class="detail-info">
                 @if (_product.Category is not null)
@@ -148,12 +168,30 @@
     private Product? _product;
     private ProductVariant? _selected;
     private List<Product> _related = new();
+    private List<string> _galleryUrls = new();
+    private string _activeImageUrl = "";
     private int _qty = 1;
     private string? _message;
 
     protected override async Task OnParametersSetAsync()
     {
         _product = await Products.GetBySlugAsync(Slug);
+        _galleryUrls = new();
+        if (_product is not null)
+        {
+            if (_product.Images.Count > 0)
+            {
+                _galleryUrls = _product.Images
+                    .OrderByDescending(i => i.IsPrimary)
+                    .ThenBy(i => i.DisplayOrder)
+                    .ThenBy(i => i.Id)
+                    .Select(i => i.Url)
+                    .ToList();
+            }
+            if (!string.IsNullOrWhiteSpace(_product.ImageUrl) && !_galleryUrls.Contains(_product.ImageUrl))
+                _galleryUrls.Insert(0, _product.ImageUrl);
+        }
+        _activeImageUrl = _galleryUrls.FirstOrDefault() ?? "";
         _selected = _product?.Variants.Where(v => v.IsActive && v.StockQuantity > 0)
             .OrderBy(v => v.Price).FirstOrDefault();
         _qty = 1;

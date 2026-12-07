@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.Domain.Entities;
 
@@ -7,13 +8,23 @@ namespace ClothShowroom.DataAccess.Managers;
 public class ProductManager : IProductManager
 {
     private readonly AppDbContext _db;
-    public ProductManager(AppDbContext db) => _db = db;
+    private readonly IImageManager _images;
+
+    public ProductManager(AppDbContext db, IImageManager images)
+    {
+        _db = db;
+        _images = images;
+    }
+
+    private IQueryable<Product> BaseQuery() => _db.Products
+        .Include(p => p.Category).ThenInclude(c => c!.ParentCategory)
+        .Include(p => p.Variants)
+        .Include(p => p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder).ThenBy(i => i.Id))
+        .AsSplitQuery();
 
     public Task<List<Product>> GetStorefrontAsync(string? categorySlug = null, string? search = null, string? sort = null)
     {
-        var q = _db.Products
-            .Include(p => p.Category).ThenInclude(c => c!.ParentCategory)
-            .Include(p => p.Variants)
+        var q = BaseQuery()
             .AsNoTracking()
             .Where(p => p.IsActive)
             .AsQueryable();
@@ -42,29 +53,40 @@ public class ProductManager : IProductManager
     }
 
     public Task<List<Product>> GetFeaturedAsync(int take = 8) =>
-        _db.Products.Include(p => p.Category).ThenInclude(c => c!.ParentCategory).Include(p => p.Variants).AsNoTracking()
+        BaseQuery().AsNoTracking()
             .Where(p => p.IsActive && p.IsFeatured)
             .OrderByDescending(p => p.CreatedAt)
             .Take(take)
             .ToListAsync();
 
     public Task<List<Product>> GetAllAsync() =>
-        _db.Products.Include(p => p.Category).ThenInclude(c => c!.ParentCategory).Include(p => p.Variants).AsNoTracking()
+        BaseQuery().AsNoTracking()
             .OrderByDescending(p => p.CreatedAt).ToListAsync();
 
     public Task<Product?> GetAsync(int id) =>
-        _db.Products.Include(p => p.Category).ThenInclude(c => c!.ParentCategory).Include(p => p.Variants)
-            .AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        BaseQuery().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
 
     public Task<Product?> GetBySlugAsync(string slug) =>
-        _db.Products.Include(p => p.Category).ThenInclude(c => c!.ParentCategory).Include(p => p.Variants).AsNoTracking()
+        BaseQuery().AsNoTracking()
             .FirstOrDefaultAsync(p => p.Slug == slug && p.IsActive);
 
-    public async Task<(Product? Item, string? Error)> CreateAsync(Product product, IEnumerable<ProductVariant> variants)
+    public async Task<(Product? Item, string? Error)> CreateAsync(
+        Product product,
+        IEnumerable<ProductVariant> variants,
+        IEnumerable<ImageUploadRequest>? images = null)
     {
         product.Name = (product.Name ?? "").Trim();
         if (string.IsNullOrWhiteSpace(product.Name)) return (null, "Product name required.");
         if (product.BasePrice < 0) return (null, "Base price invalid.");
+
+        var imageList = images?.ToList() ?? new List<ImageUploadRequest>();
+        var validatedImages = new List<(string Mime, string SafeName, byte[] Data, bool IsPrimary)>();
+        foreach (var img in imageList)
+        {
+            var (ok, mime, safeName, err) = ImageManager.Validate(img.FileName, img.ContentType, img.Data);
+            if (!ok) return (null, err);
+            validatedImages.Add((mime, safeName, img.Data, img.IsPrimary));
+        }
 
         var slug = MakeSlug(product.Name);
         if (await _db.Products.AnyAsync(p => p.Slug == slug))
@@ -81,8 +103,42 @@ public class ProductManager : IProductManager
             product.Variants.Add(v);
         }
 
+        ProductImage? primaryImg = null;
+        if (validatedImages.Count > 0)
+        {
+            var hasExplicitPrimary = validatedImages.Any(x => x.IsPrimary);
+            for (var i = 0; i < validatedImages.Count; i++)
+            {
+                var item = validatedImages[i];
+                var isPrimary = hasExplicitPrimary ? item.IsPrimary && primaryImg is null : i == 0;
+                var stored = new StoredImage
+                {
+                    FileName = item.SafeName,
+                    ContentType = item.Mime,
+                    Data = item.Data,
+                    Size = item.Data.LongLength,
+                    CreatedAt = DateTime.UtcNow
+                };
+                var pi = new ProductImage
+                {
+                    StoredImage = stored,
+                    IsPrimary = isPrimary,
+                    DisplayOrder = i
+                };
+                if (isPrimary) primaryImg = pi;
+                product.Images.Add(pi);
+            }
+        }
+
         _db.Products.Add(product);
         await _db.SaveChangesAsync();
+
+        if (primaryImg is not null)
+        {
+            product.ImageUrl = $"/api/images/{primaryImg.StoredImageId}";
+            await _db.SaveChangesAsync();
+        }
+
         return (product, null);
     }
 
@@ -157,6 +213,118 @@ public class ProductManager : IProductManager
         }
         _db.ProductVariants.Remove(entity);
         await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<(List<ProductImage> Added, string? Error)> AddImagesAsync(int productId, IEnumerable<ImageUploadRequest> images)
+    {
+        var product = await _db.Products.Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == productId);
+        if (product is null) return (new List<ProductImage>(), "Product not found.");
+
+        var requests = images.ToList();
+        if (requests.Count == 0) return (new List<ProductImage>(), "No image files selected.");
+
+        var validated = new List<(string Mime, string SafeName, byte[] Data, bool IsPrimary)>();
+        foreach (var req in requests)
+        {
+            var (ok, mime, safeName, err) = ImageManager.Validate(req.FileName, req.ContentType, req.Data);
+            if (!ok) return (new List<ProductImage>(), err);
+            validated.Add((mime, safeName, req.Data, req.IsPrimary));
+        }
+
+        var nextOrder = product.Images.Count == 0 ? 0 : product.Images.Max(i => i.DisplayOrder) + 1;
+        var hasPrimary = product.Images.Any(i => i.IsPrimary);
+        var added = new List<ProductImage>();
+
+        foreach (var item in validated)
+        {
+            var makePrimary = item.IsPrimary || !hasPrimary;
+            if (makePrimary && hasPrimary)
+            {
+                foreach (var existing in product.Images) existing.IsPrimary = false;
+            }
+
+            var stored = new StoredImage
+            {
+                FileName = item.SafeName,
+                ContentType = item.Mime,
+                Data = item.Data,
+                Size = item.Data.LongLength,
+                CreatedAt = DateTime.UtcNow
+            };
+            var pi = new ProductImage
+            {
+                ProductId = productId,
+                StoredImage = stored,
+                IsPrimary = makePrimary,
+                DisplayOrder = nextOrder++
+            };
+            hasPrimary = hasPrimary || makePrimary;
+            product.Images.Add(pi);
+            added.Add(pi);
+        }
+
+        await _db.SaveChangesAsync();
+
+        var primary = product.Images.FirstOrDefault(i => i.IsPrimary) ?? product.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.Id).FirstOrDefault();
+        if (primary is not null)
+        {
+            product.ImageUrl = $"/api/images/{primary.StoredImageId}";
+            product.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        }
+
+        return (added, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> SetPrimaryImageAsync(int productId, int productImageId)
+    {
+        var product = await _db.Products.Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == productId);
+        if (product is null) return (false, "Product not found.");
+
+        var target = product.Images.FirstOrDefault(i => i.Id == productImageId);
+        if (target is null) return (false, "Image not found.");
+
+        foreach (var img in product.Images)
+            img.IsPrimary = img.Id == productImageId;
+
+        product.ImageUrl = $"/api/images/{target.StoredImageId}";
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DeleteImageAsync(int productId, int productImageId)
+    {
+        var product = await _db.Products.Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == productId);
+        if (product is null) return (false, "Product not found.");
+
+        var target = product.Images.FirstOrDefault(i => i.Id == productImageId);
+        if (target is null) return (false, "Image not found.");
+
+        var storedImageId = target.StoredImageId;
+        var wasPrimary = target.IsPrimary;
+
+        _db.ProductImages.Remove(target);
+        product.Images.Remove(target);
+
+        if (wasPrimary)
+        {
+            var next = product.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.Id).FirstOrDefault();
+            if (next is not null)
+            {
+                next.IsPrimary = true;
+                product.ImageUrl = $"/api/images/{next.StoredImageId}";
+            }
+            else if (product.ImageUrl.StartsWith("/api/images/", StringComparison.OrdinalIgnoreCase))
+            {
+                product.ImageUrl = "";
+            }
+        }
+
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await _images.DeleteIfUnusedAsync(storedImageId);
         return (true, null);
     }
 

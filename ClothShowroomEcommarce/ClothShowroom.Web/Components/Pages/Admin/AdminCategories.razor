@@ -1,6 +1,7 @@
 @page "/admin/categories"
 @layout AdminLayout
 @attribute [Authorize(Policy = "PageAccess")]
+@using ClothShowroom.DataAccess.Managers
 @inject ICategoryManager Categories
 
 <PageTitle>Categories — Clothique Staff</PageTitle>
@@ -98,8 +99,38 @@
                 <textarea class="textarea" @bind="_editing.Description"></textarea>
             </div>
             <div class="field">
-                <label>Image URL</label>
-                <input class="input" @bind="_editing.ImageUrl" placeholder="/images/cat-mens.svg" />
+                <label>Category image (saved in database)</label>
+                <div class="cat-upload-row">
+                    <div class="cat-upload-preview">
+                        @if (!string.IsNullOrWhiteSpace(CategoryPreviewUrl))
+                        {
+                            <img src="@CategoryPreviewUrl" alt="Preview" />
+                        }
+                        else
+                        {
+                            <span>No image</span>
+                        }
+                    </div>
+                    <div style="flex:1;min-width:0">
+                        <div class="upload-box" style="padding:13px">
+                            <InputFile OnChange="OnCategoryImageSelected" accept=".jpg,.jpeg,.png,.webp,.gif,.svg,image/*" />
+                            <div class="upload-box-title">Upload image to database</div>
+                            <div class="upload-box-sub">JPG, PNG, WebP, GIF or SVG · max 5 MB</div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(CategoryPreviewUrl))
+                        {
+                            <button type="button" class="link-danger" style="margin-top:6px" @onclick="ClearCategoryImage">Remove image</button>
+                        }
+                    </div>
+                </div>
+                @if (_uploadError is not null)
+                {
+                    <div class="form-error" style="margin-top:8px">@_uploadError</div>
+                }
+                <div style="margin-top:10px">
+                    <label class="small muted" style="display:block;margin-bottom:4px">Or image URL (fallback)</label>
+                    <input class="input" @bind="_editing.ImageUrl" placeholder="/images/cat-mens.svg" />
+                </div>
             </div>
             <div class="field-row">
                 <div class="field">
@@ -123,8 +154,14 @@
     private List<Category> _categories = new();
     private List<(Category Category, int Depth)> _rows = new();
     private Category? _editing;
+    private ImageUploadRequest? _pendingImage;
+    private string? _pendingPreviewUrl;
+    private bool _clearUploadedImage;
+    private string? _uploadError;
     private string? _message;
     private bool _error;
+
+    private string? CategoryPreviewUrl => _pendingPreviewUrl ?? _editing?.ImageUrl;
 
     private bool _hasChildren => _editing is not null && _categories.Any(c => c.ParentCategoryId == _editing.Id);
 
@@ -153,6 +190,10 @@
 
     private void OpenEditor(Category? c)
     {
+        _pendingImage = null;
+        _pendingPreviewUrl = null;
+        _clearUploadedImage = false;
+        _uploadError = null;
         _editing = c is null
             ? new Category { IsActive = true, DisplayOrder = _categories.Count(c => c.ParentCategoryId is null) + 1, ImageUrl = "/images/cat-mens.svg" }
             : new Category
@@ -161,10 +202,58 @@
                 Name = c.Name,
                 Description = c.Description,
                 ImageUrl = c.ImageUrl,
+                StoredImageId = c.StoredImageId,
                 DisplayOrder = c.DisplayOrder,
                 IsActive = c.IsActive,
                 ParentCategoryId = c.ParentCategoryId
             };
+    }
+
+    private async Task OnCategoryImageSelected(InputFileChangeEventArgs e)
+    {
+        _uploadError = null;
+        try
+        {
+            var file = e.File;
+            if (file.Size > ImageManager.MaxImageBytes)
+            {
+                _uploadError = "Image exceeds the 5 MB limit.";
+                return;
+            }
+
+            await using var stream = file.OpenReadStream(ImageManager.MaxImageBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            var (ok, mime, safeName, err) = ImageManager.Validate(file.Name, file.ContentType, bytes);
+            if (!ok)
+            {
+                _uploadError = err;
+                return;
+            }
+
+            _pendingImage = new ImageUploadRequest
+            {
+                FileName = safeName,
+                ContentType = mime,
+                Data = bytes
+            };
+            _pendingPreviewUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            _clearUploadedImage = false;
+        }
+        catch (Exception ex)
+        {
+            _uploadError = $"Upload failed: {ex.Message}";
+        }
+    }
+
+    private void ClearCategoryImage()
+    {
+        _pendingImage = null;
+        _pendingPreviewUrl = null;
+        _clearUploadedImage = true;
+        if (_editing is not null) _editing.ImageUrl = "";
     }
 
     private void CloseEditor() => _editing = null;
@@ -182,18 +271,24 @@
 
         if (_editing.Id == 0)
         {
-            var (created, err) = await Categories.CreateAsync(_editing);
+            var (created, err) = await Categories.CreateAsync(_editing, _pendingImage);
             _error = created is null;
             _message = created is null ? err : "Category created.";
         }
         else
         {
-            var (ok, err) = await Categories.UpdateAsync(_editing);
+            var (ok, err) = await Categories.UpdateAsync(_editing, _pendingImage, _clearUploadedImage);
             _error = !ok;
             _message = ok ? "Category saved." : err;
         }
 
-        if (!_error) _editing = null;
+        if (!_error)
+        {
+            _editing = null;
+            _pendingImage = null;
+            _pendingPreviewUrl = null;
+            _clearUploadedImage = false;
+        }
         await LoadAsync();
     }
 

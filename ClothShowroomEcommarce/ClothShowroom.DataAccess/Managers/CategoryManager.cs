@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.Domain.Entities;
 
@@ -7,7 +8,13 @@ namespace ClothShowroom.DataAccess.Managers;
 public class CategoryManager : ICategoryManager
 {
     private readonly AppDbContext _db;
-    public CategoryManager(AppDbContext db) => _db = db;
+    private readonly IImageManager _images;
+
+    public CategoryManager(AppDbContext db, IImageManager images)
+    {
+        _db = db;
+        _images = images;
+    }
 
     public Task<List<Category>> GetAllAsync(bool activeOnly = false)
     {
@@ -31,7 +38,7 @@ public class CategoryManager : ICategoryManager
             .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.Id == id);
 
-    public async Task<(Category? Item, string? Error)> CreateAsync(Category category)
+    public async Task<(Category? Item, string? Error)> CreateAsync(Category category, ImageUploadRequest? uploadedImage = null)
     {
         category.Name = (category.Name ?? "").Trim();
         if (string.IsNullOrWhiteSpace(category.Name)) return (null, "Category name required.");
@@ -42,7 +49,19 @@ public class CategoryManager : ICategoryManager
             if (parent is null) return (null, "Parent category not found.");
             if (parent.ParentCategoryId is not null)
                 return (null, "Subcategories can only be created under a top-level category.");
-            if (string.IsNullOrWhiteSpace(category.ImageUrl)) category.ImageUrl = parent.ImageUrl;
+            if (uploadedImage is null && string.IsNullOrWhiteSpace(category.ImageUrl))
+            {
+                category.ImageUrl = parent.ImageUrl;
+                category.StoredImageId = parent.StoredImageId;
+            }
+        }
+
+        if (uploadedImage is not null)
+        {
+            var (saved, imgErr) = await _images.SaveAsync(uploadedImage.FileName, uploadedImage.ContentType, uploadedImage.Data);
+            if (saved is null) return (null, imgErr);
+            category.StoredImageId = saved.Id;
+            category.ImageUrl = $"/api/images/{saved.Id}";
         }
 
         category.Slug = MakeSlug(category.Name);
@@ -53,7 +72,7 @@ public class CategoryManager : ICategoryManager
         return (category, null);
     }
 
-    public async Task<(bool Ok, string? Error)> UpdateAsync(Category category)
+    public async Task<(bool Ok, string? Error)> UpdateAsync(Category category, ImageUploadRequest? uploadedImage = null, bool clearUploadedImage = false)
     {
         var entity = await _db.Categories
             .Include(c => c.Children)
@@ -77,12 +96,36 @@ public class CategoryManager : ICategoryManager
         entity.Name = (category.Name ?? "").Trim();
         if (string.IsNullOrWhiteSpace(entity.Name)) return (false, "Category name required.");
 
+        var oldStoredImageId = entity.StoredImageId;
+
+        if (uploadedImage is not null)
+        {
+            var (saved, imgErr) = await _images.SaveAsync(uploadedImage.FileName, uploadedImage.ContentType, uploadedImage.Data);
+            if (saved is null) return (false, imgErr);
+            entity.StoredImageId = saved.Id;
+            entity.ImageUrl = $"/api/images/{saved.Id}";
+        }
+        else if (clearUploadedImage)
+        {
+            entity.StoredImageId = null;
+            entity.ImageUrl = category.ImageUrl ?? "";
+        }
+        else
+        {
+            entity.ImageUrl = category.ImageUrl ?? "";
+            if (entity.StoredImageId is not null && !entity.ImageUrl.Equals($"/api/images/{entity.StoredImageId}", StringComparison.OrdinalIgnoreCase))
+                entity.StoredImageId = null;
+        }
+
         entity.Description = category.Description ?? "";
-        entity.ImageUrl = category.ImageUrl ?? "";
         entity.DisplayOrder = category.DisplayOrder;
         entity.IsActive = category.IsActive;
         entity.ParentCategoryId = category.ParentCategoryId;
         await _db.SaveChangesAsync();
+
+        if (oldStoredImageId is not null && oldStoredImageId != entity.StoredImageId)
+            await _images.DeleteIfUnusedAsync(oldStoredImageId.Value);
+
         return (true, null);
     }
 

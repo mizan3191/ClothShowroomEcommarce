@@ -647,3 +647,4 @@ namespace ClothShowroom.DataAccess.Migrations
         }
     }
 }
+

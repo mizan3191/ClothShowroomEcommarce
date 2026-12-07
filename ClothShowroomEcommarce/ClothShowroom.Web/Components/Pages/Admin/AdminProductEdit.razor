@@ -2,6 +2,7 @@
 @page "/admin/products/{Id:int}/edit"
 @layout AdminLayout
 @attribute [Authorize(Policy = "PageAccess")]
+@using ClothShowroom.DataAccess.Managers
 @inject IProductManager Products
 @inject ICategoryManager Categories
 
@@ -76,9 +77,74 @@
                 </div>
             </div>
             <div class="field">
-                <label>Image URL</label>
-                <input class="input" @bind="_product.ImageUrl" placeholder="/images/cotton-panjabi.svg" />
-                <div class="small muted">Available: /images/cotton-panjabi.svg · formal-shirt.svg · denim-pant.svg · printed-kurti.svg · handloom-saree.svg · casual-tshirt.svg · kids-frock.svg · embroidered-shawl.svg</div>
+                <label>Product images (saved in database)</label>
+                <div class="upload-box">
+                    <InputFile OnChange="OnImagesSelected" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.svg,image/*" disabled="@_uploading" />
+                    <div class="upload-box-title">@(_uploading ? "Uploading images to database…" : "Click or drag & drop product images")</div>
+                    <div class="upload-box-sub">Upload one or more photos (JPG, PNG, WebP, GIF, SVG · max 5 MB each)</div>
+                </div>
+
+                @if (IsNew && _draftImages.Count > 0)
+                {
+                    <div class="img-gallery-admin">
+                        @foreach (var d in _draftImages)
+                        {
+                            <div class="img-tile @(d.IsPrimary ? "primary" : "")">
+                                <div class="img-tile-media">
+                                    <img src="@d.PreviewUrl" alt="@d.FileName" />
+                                    @if (d.IsPrimary)
+                                    {
+                                        <span class="img-tile-badge">Primary</span>
+                                    }
+                                </div>
+                                <div class="img-tile-actions">
+                                    @if (!d.IsPrimary)
+                                    {
+                                        <button type="button" @onclick="() => SetDraftPrimary(d)">Set primary</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="small muted">Cover</span>
+                                    }
+                                    <button type="button" class="del" @onclick="() => RemoveDraftImage(d)">Remove</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else if (!IsNew && _product.Images.Count > 0)
+                {
+                    <div class="img-gallery-admin">
+                        @foreach (var img in _product.Images)
+                        {
+                            <div class="img-tile @(img.IsPrimary ? "primary" : "")">
+                                <div class="img-tile-media">
+                                    <img src="@img.Url" alt="@_product.Name" />
+                                    @if (img.IsPrimary)
+                                    {
+                                        <span class="img-tile-badge">Primary</span>
+                                    }
+                                </div>
+                                <div class="img-tile-actions">
+                                    @if (!img.IsPrimary)
+                                    {
+                                        <button type="button" @onclick="() => SetPrimaryImage(img)">Set primary</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="small muted">Cover</span>
+                                    }
+                                    <button type="button" class="del" @onclick="() => DeleteSavedImage(img)">Remove</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div style="margin-top:12px">
+                    <label class="small muted" style="display:block;margin-bottom:5px">Fallback / Image URL (auto-filled when primary image is uploaded)</label>
+                    <input class="input" @bind="_product.ImageUrl" placeholder="/api/images/1 or /images/cotton-panjabi.svg" />
+                </div>
             </div>
             <div style="display:flex;gap:22px;flex-wrap:wrap;margin:8px 0 18px">
                 <label style="display:flex;align-items:center;gap:9px;font-size:.85rem"><input type="checkbox" @bind="_product.IsFeatured" /> Featured on home</label>
@@ -92,9 +158,9 @@
         <div class="panel-head"><h3>Preview</h3></div>
         <div class="panel-body">
             <div style="border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);aspect-ratio:4/4.7;background:var(--bg-soft)">
-                @if (!string.IsNullOrWhiteSpace(_product.ImageUrl))
+                @if (!string.IsNullOrWhiteSpace(PreviewImageUrl))
                 {
-                    <img src="@_product.ImageUrl" alt="Preview" style="width:100%;height:100%;object-fit:cover" />
+                    <img src="@PreviewImageUrl" alt="Preview" style="width:100%;height:100%;object-fit:cover" />
                 }
                 else
                 {
@@ -194,12 +260,27 @@
     private List<Category> _categories = new();
     private List<ProductVariant> _existingVariants = new();
     private List<ProductVariant> _variants = new();
+    private List<DraftImage> _draftImages = new();
     private ProductVariant _newVariant = new() { StockQuantity = 0, LowStockThreshold = 5 };
     private decimal? _discount;
     private string? _message;
     private bool _error;
+    private bool _uploading;
 
     private bool IsNew => Id is null;
+
+    private string PreviewImageUrl => IsNew && _draftImages.Count > 0
+        ? (_draftImages.FirstOrDefault(d => d.IsPrimary) ?? _draftImages[0]).PreviewUrl
+        : _product.ImageUrl;
+
+    private sealed class DraftImage
+    {
+        public string FileName { get; set; } = "";
+        public string ContentType { get; set; } = "";
+        public byte[] Data { get; set; } = Array.Empty<byte>();
+        public string PreviewUrl { get; set; } = "";
+        public bool IsPrimary { get; set; }
+    }
 
     private List<Category> _topCategories => _categories
         .Where(c => c.ParentCategoryId is null)
@@ -215,6 +296,7 @@
         {
             _product = new Product { IsActive = true };
             _variants = new List<ProductVariant> { new() { StockQuantity = 0, LowStockThreshold = 5 } };
+            _draftImages = new();
             _discount = null;
             return;
         }
@@ -224,9 +306,135 @@
         _product = existing;
         _discount = existing.DiscountPrice;
         _existingVariants = existing.Variants.ToList();
+        _draftImages = new();
     }
 
     private void AddDraft() => _variants.Add(new ProductVariant { StockQuantity = 0, LowStockThreshold = 5 });
+
+    private async Task OnImagesSelected(InputFileChangeEventArgs e)
+    {
+        _message = null;
+        _error = false;
+        _uploading = true;
+        try
+        {
+            var files = e.GetMultipleFiles(10);
+            var payloads = new List<ImageUploadRequest>();
+
+            foreach (var file in files)
+            {
+                if (file.Size > ImageManager.MaxImageBytes)
+                {
+                    _error = true;
+                    _message = $"\"{file.Name}\" exceeds the 5 MB limit.";
+                    return;
+                }
+
+                await using var stream = file.OpenReadStream(ImageManager.MaxImageBytes);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                var bytes = ms.ToArray();
+
+                var (ok, mime, safeName, err) = ImageManager.Validate(file.Name, file.ContentType, bytes);
+                if (!ok)
+                {
+                    _error = true;
+                    _message = err;
+                    return;
+                }
+
+                payloads.Add(new ImageUploadRequest
+                {
+                    FileName = safeName,
+                    ContentType = mime,
+                    Data = bytes
+                });
+            }
+
+            if (payloads.Count == 0) return;
+
+            if (IsNew)
+            {
+                foreach (var p in payloads)
+                {
+                    _draftImages.Add(new DraftImage
+                    {
+                        FileName = p.FileName,
+                        ContentType = p.ContentType,
+                        Data = p.Data,
+                        PreviewUrl = $"data:{p.ContentType};base64,{Convert.ToBase64String(p.Data)}",
+                        IsPrimary = _draftImages.Count == 0
+                    });
+                }
+                _message = $"{payloads.Count} image(s) queued. Click \"Create product\" to save to the database.";
+                return;
+            }
+
+            var (added, addErr) = await Products.AddImagesAsync(_product.Id, payloads);
+            if (addErr is not null)
+            {
+                _error = true;
+                _message = addErr;
+                return;
+            }
+
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null)
+            {
+                _product = refreshed;
+                _existingVariants = refreshed.Variants.ToList();
+            }
+            _message = $"{added.Count} image(s) uploaded to database.";
+        }
+        catch (Exception ex)
+        {
+            _error = true;
+            _message = $"Upload failed: {ex.Message}";
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    private void SetDraftPrimary(DraftImage target)
+    {
+        foreach (var d in _draftImages) d.IsPrimary = d == target;
+    }
+
+    private void RemoveDraftImage(DraftImage target)
+    {
+        var wasPrimary = target.IsPrimary;
+        _draftImages.Remove(target);
+        if (wasPrimary && _draftImages.Count > 0)
+            _draftImages[0].IsPrimary = true;
+    }
+
+    private async Task SetPrimaryImage(ProductImage img)
+    {
+        _message = null;
+        var (ok, err) = await Products.SetPrimaryImageAsync(_product.Id, img.Id);
+        _error = !ok;
+        _message = ok ? "Primary product image updated." : err;
+        if (ok)
+        {
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null) _product = refreshed;
+        }
+    }
+
+    private async Task DeleteSavedImage(ProductImage img)
+    {
+        _message = null;
+        var (ok, err) = await Products.DeleteImageAsync(_product.Id, img.Id);
+        _error = !ok;
+        _message = ok ? "Image removed from database." : err;
+        if (ok)
+        {
+            var refreshed = await Products.GetAsync(_product.Id);
+            if (refreshed is not null) _product = refreshed;
+        }
+    }
 
     private async Task SaveProduct()
     {
@@ -235,13 +443,23 @@
 
         if (IsNew)
         {
-            var (created, error) = await Products.CreateAsync(_product, _variants);
+            var uploadRequests = _draftImages.Select(d => new ImageUploadRequest
+            {
+                FileName = d.FileName,
+                ContentType = d.ContentType,
+                Data = d.Data,
+                IsPrimary = d.IsPrimary
+            }).ToList();
+
+            var (created, error) = await Products.CreateAsync(_product, _variants, uploadRequests);
             if (created is null) { _error = true; _message = error; return; }
             _error = false;
             _message = "Product created.";
-            _product = created;
-            _existingVariants = created.Variants.ToList();
+            var reloaded = await Products.GetAsync(created.Id) ?? created;
+            _product = reloaded;
+            _existingVariants = reloaded.Variants.ToList();
             _variants = new();
+            _draftImages = new();
             Id = created.Id;
             return;
         }
