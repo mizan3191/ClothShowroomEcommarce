@@ -34,6 +34,7 @@ public interface ICategoryManager
 public interface IProductManager
 {
     Task<List<Product>> GetStorefrontAsync(string? categorySlug = null, string? search = null, string? sort = null);
+    Task<ProductSearchResponse> SearchStorefrontAsync(string? search, string? categorySlug = null, string? sort = null, int take = 0);
     Task<List<Product>> GetFeaturedAsync(int take = 8);
     Task<List<Product>> GetAllAsync();
     Task<Product?> GetAsync(int id);

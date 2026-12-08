@@ -53,6 +53,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Slug).HasMaxLength(220);
             e.Property(x => x.Brand).HasMaxLength(120);
             e.Property(x => x.Fabric).HasMaxLength(120);
+            e.Property(x => x.SearchKeywords).HasMaxLength(400);
             e.Property(x => x.ImageUrl).HasMaxLength(500);
             e.Property(x => x.BasePrice).HasPrecision(18, 2);
             e.Property(x => x.DiscountPrice).HasPrecision(18, 2);
@@ -180,6 +181,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.VisitorKey).HasMaxLength(80);
             e.Property(x => x.Term).HasMaxLength(200).IsRequired();
             e.Property(x => x.NormalizedTerm).HasMaxLength(200);
+            e.Property(x => x.MatchedTerm).HasMaxLength(200);
             e.Property(x => x.CategorySlug).HasMaxLength(170);
             e.Property(x => x.IpAddress).HasMaxLength(60);
             e.Property(x => x.City).HasMaxLength(120);

@@ -127,7 +127,8 @@ public class StorefrontAnalytics
 
     // ── Search log ──────────────────────────────────────────────────────────
 
-    public async Task LogSearchAsync(ShopperSession session, string? term, string? categorySlug, int resultCount)
+    public async Task LogSearchAsync(ShopperSession session, string? term, string? categorySlug, int resultCount,
+        string? matchedTerm = null, bool wasFuzzy = false)
     {
         var clean = (term ?? "").Trim();
         if (clean.Length == 0) return;
@@ -140,6 +141,8 @@ public class StorefrontAnalytics
                 VisitorKey = session.VisitorKey,
                 Term = Truncate(clean, 200),
                 NormalizedTerm = Truncate(clean.ToLowerInvariant(), 200),
+                MatchedTerm = Truncate((matchedTerm ?? "").Trim(), 200),
+                WasFuzzy = wasFuzzy,
                 CategorySlug = Truncate((categorySlug ?? "").Trim(), 170),
                 ResultCount = resultCount,
                 IpAddress = session.IpAddress,

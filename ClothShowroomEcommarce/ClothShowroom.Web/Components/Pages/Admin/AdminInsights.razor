@@ -36,6 +36,7 @@ else
             <div class="s-label">Searches</div>
             <div class="s-value">@_data.TotalSearches</div>
             <div class="s-meta">@_data.DistinctSearchTerms terms · @_data.ZeroResultSearches with no results</div>
+            <div class="s-meta">@_data.FuzzySearches recovered by typo tolerance</div>
         </div>
         <div class="stat-card gold">
             <div class="s-ico">🛍</div>
@@ -268,7 +269,17 @@ else
                     @foreach (var s in _data.RecentSearches)
                     {
                         <tr>
-                            <td class="cell-main">@s.Term</td>
+                            <td class="cell-main">
+                                @s.Term
+                                @if (s.WasFuzzy)
+                                {
+                                    <span class="badge" style="margin-left:6px">fuzzy</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(s.MatchedTerm) && !string.Equals(s.MatchedTerm, s.Term, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <div class="cell-sub">→ @s.MatchedTerm</div>
+                                }
+                            </td>
                             <td>@(string.IsNullOrWhiteSpace(s.CategorySlug) ? "All products" : s.CategorySlug)<div class="cell-sub">@(string.IsNullOrWhiteSpace(s.City) ? "Unknown area" : s.City)</div></td>
                             <td><span class="badge @(s.ResultCount == 0 ? "badge-cancelled" : "badge-delivered")">@s.ResultCount</span></td>
                             <td class="cell-sub">@ShortKey(s.VisitorKey)</td>

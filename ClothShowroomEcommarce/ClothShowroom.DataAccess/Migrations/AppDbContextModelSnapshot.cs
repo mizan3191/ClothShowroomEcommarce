@@ -633,6 +633,11 @@ namespace ClothShowroom.DataAccess.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("SearchKeywords")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(220)
@@ -766,6 +771,11 @@ namespace ClothShowroom.DataAccess.Migrations
                     b.Property<double?>("Longitude")
                         .HasColumnType("float");
 
+                    b.Property<string>("MatchedTerm")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("NormalizedTerm")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -783,6 +793,9 @@ namespace ClothShowroom.DataAccess.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("WasFuzzy")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 

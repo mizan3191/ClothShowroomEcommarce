@@ -5,6 +5,7 @@
 @using ClothShowroom.DataAccess.Managers
 @inject IProductManager Products
 @inject ICategoryManager Categories
+@inject NavigationManager Navigation
 
 <PageTitle>@(IsNew ? "New product" : "Edit product") — Clothique Staff</PageTitle>
 
@@ -65,6 +66,11 @@
             <div class="field">
                 <label>Description</label>
                 <textarea class="textarea" @bind="_product.Description" placeholder="Describe the fit, fabric and occasion."></textarea>
+            </div>
+            <div class="field">
+                <label>Search keywords</label>
+                <input class="input" @bind="_product.SearchKeywords" placeholder="panjabi, punjabi, panjabee, পাঞ্জাবি" />
+                <div class="muted small" style="margin-top:5px">Comma separated alternate spellings and synonyms. Storefront search uses these so typos still find the product.</div>
             </div>
             <div class="field-row">
                 <div class="field">
@@ -455,12 +461,7 @@
             if (created is null) { _error = true; _message = error; return; }
             _error = false;
             _message = "Product created.";
-            var reloaded = await Products.GetAsync(created.Id) ?? created;
-            _product = reloaded;
-            _existingVariants = reloaded.Variants.ToList();
-            _variants = new();
-            _draftImages = new();
-            Id = created.Id;
+            Navigation.NavigateTo($"/admin/products?created={Uri.EscapeDataString(created.Name)}");
             return;
         }
 
@@ -469,12 +470,7 @@
         _message = ok ? "Product details saved." : err;
         if (ok)
         {
-            var refreshed = await Products.GetAsync(_product.Id);
-            if (refreshed is not null)
-            {
-                _product = refreshed;
-                _existingVariants = refreshed.Variants.ToList();
-            }
+            Navigation.NavigateTo($"/admin/products?saved={Uri.EscapeDataString(_product.Name)}");
         }
     }
 

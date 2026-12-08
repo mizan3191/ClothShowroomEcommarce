@@ -91,12 +91,26 @@ public class SearchTermStatDto
 public class SearchLogDto
 {
     public string Term { get; set; } = "";
+    public string MatchedTerm { get; set; } = "";
+    public bool WasFuzzy { get; set; }
     public string CategorySlug { get; set; } = "";
     public int ResultCount { get; set; }
     public string City { get; set; } = "";
     public string Area { get; set; } = "";
     public string VisitorKey { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>
+/// Storefront search output: ranked products, an optional "did you mean"
+/// suggestion when nothing matched exactly, and whether fuzzy matching was used.
+/// </summary>
+public class ProductSearchResponse
+{
+    public List<Domain.Entities.Product> Products { get; set; } = new();
+    public string? Suggestion { get; set; }
+    public bool UsedFuzzy { get; set; }
+    public string NormalizedTerm { get; set; } = "";
 }
 
 public class CartSnapshotItemDto
@@ -184,6 +198,7 @@ public class CustomerInsights
     public int SearchesLast7Days { get; set; }
     public int DistinctSearchTerms { get; set; }
     public int ZeroResultSearches { get; set; }
+    public int FuzzySearches { get; set; }
 
     public int ActiveCarts { get; set; }
     public decimal ActiveCartValue { get; set; }

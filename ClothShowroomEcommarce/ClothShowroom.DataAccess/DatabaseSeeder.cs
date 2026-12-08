@@ -123,6 +123,7 @@ public static class DatabaseSeeder
                 Description = desc,
                 Brand = brand,
                 Fabric = fabric,
+                SearchKeywords = DefaultKeywords(cat),
                 BasePrice = price,
                 DiscountPrice = discount,
                 ImageUrl = image,
@@ -241,6 +242,32 @@ public static class DatabaseSeeder
 
         await db.SaveChangesAsync();
     }
+
+    /// <summary>
+    /// Alternate spellings and synonyms used by the typo tolerant storefront search.
+    /// Owners can still override them per product from the admin panel.
+    /// </summary>
+    private static string DefaultKeywords(string categorySlug) => categorySlug switch
+    {
+        "mens-panjabi" => "panjabi, punjabi, panjabee, panjab, পাঞ্জাবি, পাঞ্জাবী, kurta, festive",
+        "mens-shirt" => "shirt, shart, formal, শার্ট, office",
+        "mens-pant" => "pant, pants, trouser, trousers, denim, jeans, প্যান্ট, জিন্স",
+        "mens-t-shirt" => "t-shirt, tshirt, tee, t shirt, টি-শার্ট",
+        "mens-polo" => "polo, collar, t-shirt, tshirt, tee",
+        "mens-jacket" => "jacket, jaket, jakit, coat, জ্যাকেট",
+        "womens-kurti" => "kurti, kurtee, kurtis, কুর্তি, kurta",
+        "womens-saree" => "saree, sharee, sari, shari, শাড়ি, শাড়ী, jamdani",
+        "womens-three-piece" => "three piece, threepiece, three-piece, set, suit, থ্রি পিস",
+        "womens-dress" => "dress, frock, gown, ড্রেস",
+        "kids-frock" => "frock, dress, kids, children, baby, শিশু",
+        "kids-t-shirt" => "t-shirt, tshirt, tee, kids, children, baby",
+        "kids-pant" => "pant, pants, chino, trouser, kids, children",
+        "accessories-shawl" => "shawl, shal, scarf, skarf, wrap, শাল, স্কার্ফ",
+        "accessories-scarf" => "scarf, skarf, shawl, wrap, স্কার্ফ",
+        "accessories-belt" => "belt, বেল্ট, leather",
+        "accessories-bag" => "bag, tote, ব্যাগ, handbag",
+        _ => ""
+    };
 
     private static async Task SeedCustomersAsync(AppDbContext db)
     {

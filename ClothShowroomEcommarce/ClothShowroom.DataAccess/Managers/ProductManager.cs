@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
+using ClothShowroom.DataAccess.Search;
 using ClothShowroom.Domain.Entities;
 
 namespace ClothShowroom.DataAccess.Managers;
@@ -9,11 +10,13 @@ public class ProductManager : IProductManager
 {
     private readonly AppDbContext _db;
     private readonly IImageManager _images;
+    private readonly ProductCatalogCache _catalog;
 
-    public ProductManager(AppDbContext db, IImageManager images)
+    public ProductManager(AppDbContext db, IImageManager images, ProductCatalogCache catalog)
     {
         _db = db;
         _images = images;
+        _catalog = catalog;
     }
 
     private IQueryable<Product> BaseQuery() => _db.Products
@@ -22,8 +25,11 @@ public class ProductManager : IProductManager
         .Include(p => p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.DisplayOrder).ThenBy(i => i.Id))
         .AsSplitQuery();
 
-    public Task<List<Product>> GetStorefrontAsync(string? categorySlug = null, string? search = null, string? sort = null)
+    public async Task<List<Product>> GetStorefrontAsync(string? categorySlug = null, string? search = null, string? sort = null)
     {
+        if (!string.IsNullOrWhiteSpace(search))
+            return (await SearchStorefrontAsync(search, categorySlug, sort)).Products;
+
         var q = BaseQuery()
             .AsNoTracking()
             .Where(p => p.IsActive)
@@ -34,22 +40,44 @@ public class ProductManager : IProductManager
                 (p.Category.Slug == categorySlug ||
                  (p.Category.ParentCategory != null && p.Category.ParentCategory.Slug == categorySlug)));
 
-        if (!string.IsNullOrWhiteSpace(search))
+        q = ApplySort(q, sort);
+
+        return await q.ToListAsync();
+    }
+
+    /// <summary>
+    /// Typo tolerant storefront search. Ranking runs over the cached catalogue,
+    /// so live type-ahead suggestions stay fast even while the visitor types.
+    /// </summary>
+    public async Task<ProductSearchResponse> SearchStorefrontAsync(string? search, string? categorySlug = null, string? sort = null, int take = 0)
+    {
+        var response = new ProductSearchResponse();
+        var term = (search ?? "").Trim();
+        if (term.Length == 0) return response;
+
+        response.NormalizedTerm = ProductSearchEngine.Normalize(term);
+
+        var catalog = await _catalog.GetAsync();
+        IEnumerable<Product> candidates = catalog;
+
+        if (!string.IsNullOrWhiteSpace(categorySlug))
         {
-            var term = search.Trim();
-            q = q.Where(p => p.Name.Contains(term) || p.Brand.Contains(term) || p.Fabric.Contains(term));
+            candidates = candidates.Where(p => p.Category is not null && p.Category.IsActive &&
+                (p.Category.Slug == categorySlug ||
+                 (p.Category.ParentCategory is not null && p.Category.ParentCategory.Slug == categorySlug)));
         }
 
-        q = sort switch
-        {
-            "price-asc" => q.OrderBy(p => p.DiscountPrice ?? p.BasePrice),
-            "price-desc" => q.OrderByDescending(p => p.DiscountPrice ?? p.BasePrice),
-            "name" => q.OrderBy(p => p.Name),
-            "newest" => q.OrderByDescending(p => p.CreatedAt),
-            _ => q.OrderByDescending(p => p.IsFeatured).ThenByDescending(p => p.CreatedAt)
-        };
+        var hits = ProductSearchEngine.Rank(candidates, term);
+        if (hits.Count == 0) return response;
 
-        return q.ToListAsync();
+        response.UsedFuzzy = hits.Any(h => h.Fuzzy);
+        // No product matched the phrase exactly, but close ones did: offer the best as "did you mean".
+        if (!hits.Any(h => h.Exact))
+            response.Suggestion = hits[0].Product.Name;
+
+        var ordered = SortHits(hits, sort);
+        response.Products = take > 0 ? ordered.Take(take).ToList() : ordered;
+        return response;
     }
 
     public Task<List<Product>> GetFeaturedAsync(int take = 8) =>
@@ -139,6 +167,7 @@ public class ProductManager : IProductManager
             await _db.SaveChangesAsync();
         }
 
+        _catalog.Invalidate();
         return (product, null);
     }
 
@@ -151,6 +180,7 @@ public class ProductManager : IProductManager
         entity.Description = product.Description ?? "";
         entity.Brand = product.Brand ?? "";
         entity.Fabric = product.Fabric ?? "";
+        entity.SearchKeywords = product.SearchKeywords ?? "";
         entity.BasePrice = product.BasePrice;
         entity.DiscountPrice = product.DiscountPrice;
         entity.ImageUrl = product.ImageUrl ?? "";
@@ -158,6 +188,7 @@ public class ProductManager : IProductManager
         entity.IsActive = product.IsActive;
         entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        _catalog.Invalidate();
         return (true, null);
     }
 
@@ -167,6 +198,7 @@ public class ProductManager : IProductManager
         if (entity is null) return (false, "Product not found.");
         entity.IsActive = active;
         await _db.SaveChangesAsync();
+        _catalog.Invalidate();
         return (true, null);
     }
 
@@ -198,6 +230,7 @@ public class ProductManager : IProductManager
         }
 
         await _db.SaveChangesAsync();
+        _catalog.Invalidate();
         return (true, null);
     }
 
@@ -209,10 +242,12 @@ public class ProductManager : IProductManager
         {
             entity.IsActive = false;
             await _db.SaveChangesAsync();
+            _catalog.Invalidate();
             return (true, null);
         }
         _db.ProductVariants.Remove(entity);
         await _db.SaveChangesAsync();
+        _catalog.Invalidate();
         return (true, null);
     }
 
@@ -274,6 +309,7 @@ public class ProductManager : IProductManager
             await _db.SaveChangesAsync();
         }
 
+        _catalog.Invalidate();
         return (added, null);
     }
 
@@ -291,6 +327,7 @@ public class ProductManager : IProductManager
         product.ImageUrl = $"/api/images/{target.StoredImageId}";
         product.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        _catalog.Invalidate();
         return (true, null);
     }
 
@@ -325,9 +362,32 @@ public class ProductManager : IProductManager
         product.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await _images.DeleteIfUnusedAsync(storedImageId);
+        _catalog.Invalidate();
         return (true, null);
     }
 
     private static string MakeSlug(string name) =>
         string.Join('-', name.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static IQueryable<Product> ApplySort(IQueryable<Product> q, string? sort) => sort switch
+    {
+        "price-asc" => q.OrderBy(p => p.DiscountPrice ?? p.BasePrice),
+        "price-desc" => q.OrderByDescending(p => p.DiscountPrice ?? p.BasePrice),
+        "name" => q.OrderBy(p => p.Name),
+        "newest" => q.OrderByDescending(p => p.CreatedAt),
+        _ => q.OrderByDescending(p => p.IsFeatured).ThenByDescending(p => p.CreatedAt)
+    };
+
+    private static List<Product> SortHits(List<SearchHit> hits, string? sort)
+    {
+        var relevance = hits.Select(h => h.Product);
+        return sort switch
+        {
+            "price-asc" => relevance.OrderBy(p => p.EffectivePrice).ToList(),
+            "price-desc" => relevance.OrderByDescending(p => p.EffectivePrice).ToList(),
+            "name" => relevance.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+            "newest" => relevance.OrderByDescending(p => p.CreatedAt).ToList(),
+            _ => relevance.ToList()
+        };
+    }
 }

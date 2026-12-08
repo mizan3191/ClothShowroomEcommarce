@@ -4,6 +4,8 @@
 @inject ICategoryManager Categories
 @inject ShopperSession Shopper
 @inject StorefrontAnalytics Analytics
+@inject IJSRuntime JS
+@implements IDisposable
 
 <PageTitle>@(ActiveCategory is null ? "Shop" : ActiveCategory.Name) — Clothique</PageTitle>
 
@@ -21,6 +23,93 @@
         <p>@(ActiveCategory?.Description ?? "Curated clothing for men, women, kids and finishing accessories.")</p>
     </div>
 
+    <div class="search-hero">
+        <div class="search-box @(_suggestOpen ? "is-open" : "")">
+            <span class="search-ico" aria-hidden="true">⌕</span>
+            <input class="search-input"
+                   type="search"
+                   autocomplete="off"
+                   placeholder="Search panjabi, saree, kurti… (typos are fine)"
+                   value="@_search"
+                   @oninput="OnSearchInput"
+                   @onkeydown="OnSearchKey"
+                   @onfocus="OnSearchFocus" />
+            @if (!string.IsNullOrEmpty(_search))
+            {
+                <button class="search-clear" type="button" title="Clear search" @onclick="ClearSearch">✕</button>
+            }
+            <button class="btn search-go" type="button" @onclick="RunSearch">Search</button>
+
+            @if (_suggestOpen && ShowPanel)
+            {
+                <div class="search-panel" @onmousedown:preventDefault>
+                    @if (!string.IsNullOrWhiteSpace(_search))
+                    {
+                        @if (_suggestLoading)
+                        {
+                            <div class="sp-status">Searching…</div>
+                        }
+                        else if (_suggestions.Count > 0)
+                        {
+                            <div class="sp-head">Products</div>
+                            @for (var i = 0; i < _suggestions.Count; i++)
+                            {
+                                var index = i;
+                                var item = _suggestions[i];
+                                <button class="sp-product @(_suggestIndex == index ? "active" : "")"
+                                        type="button"
+                                        @onmouseenter="() => _suggestIndex = index"
+                                        @onclick="() => OpenProductAsync(item)">
+                                    <span class="sp-thumb">
+                                        @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
+                                        {
+                                            <img src="@item.ImageUrl" alt="" loading="lazy" />
+                                        }
+                                    </span>
+                                    <span class="sp-body">
+                                        <span class="sp-name">@item.Name</span>
+                                        <span class="sp-meta">@item.Category?.Name · @item.Fabric</span>
+                                    </span>
+                                    <span class="sp-price">৳@item.EffectivePrice.ToString("N0")</span>
+                                </button>
+                            }
+                        }
+                        else
+                        {
+                            <div class="sp-status">No live matches yet — press Enter to search anyway.</div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(_didYouMean))
+                        {
+                            <button class="sp-suggest" type="button" @onclick="() => ApplySuggestionAsync(_didYouMean!)">
+                                <span>Did you mean</span>
+                                <strong>@_didYouMean</strong>
+                            </button>
+                        }
+                    }
+
+                    @if (_recent.Count > 0 && string.IsNullOrWhiteSpace(_search))
+                    {
+                        <div class="sp-head sp-head-row">
+                            <span>Recent searches</span>
+                            <button type="button" class="sp-clear" @onclick="ClearRecentAsync">Clear</button>
+                        </div>
+                        <div class="sp-recent">
+                            @foreach (var recent in _recent)
+                            {
+                                <button class="sp-chip" type="button" @onclick="() => ApplySuggestionAsync(recent)">@recent</button>
+                            }
+                        </div>
+                    }
+                    else if (_recent.Count == 0 && string.IsNullOrWhiteSpace(_search))
+                    {
+                        <div class="sp-status">Try “panjabi”, “sharee” or even “panzabi”.</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
     <div class="filter-bar">
         <div class="chips">
             <a class="@(CategorySlug is null ? "chip active" : "chip")" href="/products">All</a>
@@ -30,7 +119,6 @@
             }
         </div>
         <div class="filter-search">
-            <input class="input" placeholder="Search product, brand, fabric…" @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKey" />
             <select class="select" @bind="_sort" @bind:after="OnSortChange" style="min-width:150px">
                 <option value="">Featured</option>
                 <option value="newest">Newest</option>
@@ -55,8 +143,18 @@
         </div>
     }
 
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap">
         <span class="results-count">@_products.Count product@(_products.Count == 1 ? "" : "s") found</span>
+        @if (_usedFuzzy && !string.IsNullOrWhiteSpace(_search) && _products.Count > 0)
+        {
+            <span class="fuzzy-banner">
+                Showing close matches for <strong>@_search</strong>
+                @if (!string.IsNullOrWhiteSpace(_matchedTerm))
+                {
+                    <span>· best match <strong>@_matchedTerm</strong></span>
+                }
+            </span>
+        }
     </div>
 
     @if (_loading)
@@ -67,8 +165,15 @@
     {
         <div class="empty-state">
             <div class="e-ico">⌕</div>
-            <h3>No products match your search</h3>
-            <p>Try a different keyword or browse another category.</p>
+            <h3>No products match “@_search”</h3>
+            @if (!string.IsNullOrWhiteSpace(_didYouMean))
+            {
+                <p>Did you mean <button class="link-btn" type="button" @onclick="() => ApplySuggestionAsync(_didYouMean!)">@_didYouMean</button>?</p>
+            }
+            else
+            {
+                <p>Try a different keyword or browse another category.</p>
+            }
             <a class="btn" href="/products">Reset filters</a>
         </div>
     }
@@ -99,13 +204,38 @@
     private string _sort = "";
     private bool _loading = true;
 
+    // Live search panel state
+    private List<Product> _suggestions = new();
+    private List<string> _recent = new();
+    private string? _didYouMean;
+    private string _matchedTerm = "";
+    private bool _usedFuzzy;
+    private bool _suggestOpen;
+    private bool _suggestLoading;
+    private int _suggestIndex = -1;
+    private CancellationTokenSource? _debounce;
+    private bool _recentLoaded;
+
+    private bool ShowPanel => _recent.Count > 0 || !string.IsNullOrWhiteSpace(_search) || !_recentLoaded;
+
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
         _search = "";
         _sort = "";
+        ClosePanel();
         await LoadAsync();
         _loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_recentLoaded)
+        {
+            await LoadRecentAsync();
+            _recentLoaded = true;
+            StateHasChanged();
+        }
     }
 
     private async Task LoadAsync(bool logSearch = false)
@@ -124,22 +254,195 @@
             .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
             .ToList() ?? new List<Category>();
 
-        _products = await ProductMgr.GetStorefrontAsync(CategorySlug, _search, _sort);
+        if (string.IsNullOrWhiteSpace(_search))
+        {
+            _products = await ProductMgr.GetStorefrontAsync(CategorySlug, null, _sort);
+            _didYouMean = null;
+            _matchedTerm = "";
+            _usedFuzzy = false;
+        }
+        else
+        {
+            var response = await ProductMgr.SearchStorefrontAsync(_search, CategorySlug, _sort);
+            _products = response.Products;
+            _didYouMean = response.Suggestion;
+            _matchedTerm = _products.FirstOrDefault()?.Name ?? "";
+            _usedFuzzy = response.UsedFuzzy;
 
-        if (logSearch && !string.IsNullOrWhiteSpace(_search))
-            await Analytics.LogSearchAsync(Shopper, _search, CategorySlug, _products.Count);
+            if (logSearch)
+            {
+                await Analytics.LogSearchAsync(Shopper, _search, CategorySlug, _products.Count, _matchedTerm, _usedFuzzy);
+                await RememberAsync(_search);
+            }
+        }
     }
 
     private bool IsPrimaryActive(Category c) =>
         c.Slug == CategorySlug || (ActiveParent is not null && ActiveParent.Id == c.Id);
 
+    // ── Search box ─────────────────────────────────────────────────────────
+
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        _search = e.Value?.ToString() ?? "";
+        _suggestIndex = -1;
+        _suggestOpen = true;
+        _suggestLoading = true;
+        _didYouMean = null;
+
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        _debounce = new CancellationTokenSource();
+        var token = _debounce.Token;
+
+        try
+        {
+            await Task.Delay(240, token);
+            if (token.IsCancellationRequested) return;
+
+            if (string.IsNullOrWhiteSpace(_search))
+            {
+                _suggestions = new List<Product>();
+            }
+            else
+            {
+                var response = await ProductMgr.SearchStorefrontAsync(_search, CategorySlug, _sort, take: 6);
+                if (token.IsCancellationRequested) return;
+                _suggestions = response.Products;
+                _didYouMean = response.Suggestion;
+            }
+
+            _suggestLoading = false;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+            // Superseded by a newer keystroke.
+        }
+    }
+
+    private void OnSearchFocus()
+    {
+        _suggestOpen = true;
+    }
+
     private async Task OnSearchKey(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await LoadAsync(logSearch: true);
+        if (e.Key == "Escape")
+        {
+            ClosePanel();
+            return;
+        }
+
+        if (e.Key == "ArrowDown" && _suggestions.Count > 0)
+        {
+            _suggestIndex = (_suggestIndex + 1) % _suggestions.Count;
+            return;
+        }
+
+        if (e.Key == "ArrowUp" && _suggestions.Count > 0)
+        {
+            _suggestIndex = _suggestIndex <= 0 ? _suggestions.Count - 1 : _suggestIndex - 1;
+            return;
+        }
+
+        if (e.Key == "Enter")
+        {
+            if (_suggestIndex >= 0 && _suggestIndex < _suggestions.Count)
+            {
+                await OpenProductAsync(_suggestions[_suggestIndex]);
+                return;
+            }
+            await RunSearch();
+        }
+    }
+
+    private async Task RunSearch()
+    {
+        ClosePanel();
+        await LoadAsync(logSearch: true);
+    }
+
+    private async Task ApplySuggestionAsync(string term)
+    {
+        _search = term;
+        await RunSearch();
+    }
+
+    private async Task OpenProductAsync(Product product)
+    {
+        await RememberAsync(_search);
+        ClosePanel();
+        await JS.InvokeVoidAsync("clothiqueSearch.navigate", $"/product/{product.Slug}");
+    }
+
+    private void ClearSearch()
+    {
+        _search = "";
+        _suggestions = new List<Product>();
+        _didYouMean = null;
+        _suggestOpen = true;
+        _ = LoadAsync();
+    }
+
+    private void ClosePanel()
+    {
+        _suggestOpen = false;
+        _suggestIndex = -1;
+        _suggestLoading = false;
+    }
+
+    // ── Recent searches (localStorage) ─────────────────────────────────────
+
+    private async Task LoadRecentAsync()
+    {
+        try
+        {
+            var stored = await JS.InvokeAsync<List<string>>("clothiqueSearch.getRecent");
+            _recent = stored ?? new List<string>();
+        }
+        catch
+        {
+            _recent = new List<string>();
+        }
+    }
+
+    private async Task RememberAsync(string term)
+    {
+        if (string.IsNullOrWhiteSpace(term)) return;
+        try
+        {
+            var stored = await JS.InvokeAsync<List<string>>("clothiqueSearch.addRecent", term);
+            _recent = stored ?? _recent;
+            _recentLoaded = true;
+        }
+        catch
+        {
+            // localStorage unavailable — search still works.
+        }
+    }
+
+    private async Task ClearRecentAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("clothiqueSearch.clearRecent");
+        }
+        catch
+        {
+            // ignore
+        }
+        _recent = new List<string>();
     }
 
     private async Task OnSortChange()
     {
         await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        _debounce?.Cancel();
+        _debounce?.Dispose();
     }
 }

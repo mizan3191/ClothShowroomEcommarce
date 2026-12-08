@@ -45,6 +45,8 @@ public class Product
     public string Description { get; set; } = "";
     public string Brand { get; set; } = "";
     public string Fabric { get; set; } = "";
+    /// <summary>Comma separated synonyms and alternate spellings used by storefront search.</summary>
+    public string SearchKeywords { get; set; } = "";
     public decimal BasePrice { get; set; }
     public decimal? DiscountPrice { get; set; }
     public string ImageUrl { get; set; } = "";
@@ -256,6 +258,9 @@ public class SearchLog
     public string VisitorKey { get; set; } = "";
     public string Term { get; set; } = "";
     public string NormalizedTerm { get; set; } = "";
+    /// <summary>Product name the search actually resolved to (typo tolerant matching).</summary>
+    public string MatchedTerm { get; set; } = "";
+    public bool WasFuzzy { get; set; }
     public string CategorySlug { get; set; } = "";
     public int ResultCount { get; set; }
     public string IpAddress { get; set; } = "";

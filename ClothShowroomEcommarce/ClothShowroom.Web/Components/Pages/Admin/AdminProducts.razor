@@ -107,6 +107,12 @@
     private string? _message;
     private bool _error;
 
+    [SupplyParameterFromQuery(Name = "saved")]
+    public string? SavedName { get; set; }
+
+    [SupplyParameterFromQuery(Name = "created")]
+    public string? CreatedName { get; set; }
+
     private int LowStockCount => _all.Sum(p => p.Variants.Count(v => v.IsActive && v.StockQuantity <= v.LowStockThreshold));
 
     private List<Category> _topCategories => _categories
@@ -127,6 +133,17 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
+
+        if (!string.IsNullOrWhiteSpace(CreatedName))
+        {
+            _error = false;
+            _message = $"“{CreatedName}” created and saved successfully.";
+        }
+        else if (!string.IsNullOrWhiteSpace(SavedName))
+        {
+            _error = false;
+            _message = $"“{SavedName}” saved successfully. You are back on the product list.";
+        }
     }
 
     private async Task LoadAsync()

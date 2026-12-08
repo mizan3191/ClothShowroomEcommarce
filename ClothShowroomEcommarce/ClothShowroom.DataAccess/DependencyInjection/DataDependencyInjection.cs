@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.DataAccess.Managers;
+using ClothShowroom.DataAccess.Search;
 
 namespace ClothShowroom.DataAccess.DependencyInjection;
 
@@ -8,6 +9,7 @@ public static class DataDependencyInjection
 {
     public static IServiceCollection AddDataAccessManagers(this IServiceCollection services)
     {
+        services.AddSingleton<ProductCatalogCache>();
         services.AddScoped<IUserManager, UserManager>();
         services.AddScoped<IImageManager, ImageManager>();
         services.AddScoped<ICategoryManager, CategoryManager>();

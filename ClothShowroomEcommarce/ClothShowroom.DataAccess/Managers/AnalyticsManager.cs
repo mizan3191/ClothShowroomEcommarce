@@ -142,6 +142,7 @@ public class AnalyticsManager : IAnalyticsManager
             SearchesLast7Days = await _db.SearchLogs.CountAsync(s => s.CreatedAt >= weekAgo),
             DistinctSearchTerms = await _db.SearchLogs.Select(s => s.NormalizedTerm).Distinct().CountAsync(),
             ZeroResultSearches = await _db.SearchLogs.CountAsync(s => s.ResultCount == 0),
+            FuzzySearches = await _db.SearchLogs.CountAsync(s => s.WasFuzzy),
 
             ActiveCarts = active.Count,
             ActiveCartValue = active.Sum(c => c.TotalAmount),
@@ -234,6 +235,8 @@ public class AnalyticsManager : IAnalyticsManager
     private static SearchLogDto ToSearchDto(Domain.Entities.SearchLog s) => new()
     {
         Term = s.Term,
+        MatchedTerm = s.MatchedTerm,
+        WasFuzzy = s.WasFuzzy,
         CategorySlug = s.CategorySlug,
         ResultCount = s.ResultCount,
         City = s.City,
