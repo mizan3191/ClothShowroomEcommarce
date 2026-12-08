@@ -7,7 +7,6 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @using Microsoft.AspNetCore.Http
 @inject IUserManager UserMgr
-@inject NavigationManager Nav
 
 <PageTitle>Sign in — Clothique Staff</PageTitle>
 
@@ -44,7 +43,7 @@
                     <input class="input" type="password" name="Password" autocomplete="current-password" @bind="Password" placeholder="••••••••" />
                 </div>
                 <label style="display:flex;align-items:center;gap:9px;font-size:.82rem;margin-bottom:18px;color:var(--muted)">
-                    <input type="checkbox" name="RememberMe" @bind="RememberMe" /> Keep me signed in
+                    <input type="checkbox" name="RememberMe" value="true" checked="@RememberMe" /> Keep me signed in
                 </label>
                 @if (Error is not null)
                 {
@@ -77,7 +76,7 @@
     {
         Username ??= "";
         Password ??= "";
-        if (!HttpMethods.IsPost(HttpContext!.Request.Method)) return;
+        if (HttpContext is null || !HttpMethods.IsPost(HttpContext.Request.Method)) return;
 
         if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
         {
@@ -100,7 +99,7 @@
             new Claim(ClaimTypes.Role, user.Role)
         };
 
-        if (user.Role == "Admin" || user.AllowedPages.Trim() == StaffPages.All)
+        if (user.Role == "Admin" || (user.AllowedPages ?? "").Trim() == StaffPages.All)
         {
             claims.Add(new Claim(StaffPages.ClaimType, StaffPages.All));
         }
@@ -119,7 +118,7 @@
         };
 
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
-        Nav.NavigateTo(GetSafeReturnUrl(user), forceLoad: true);
+        HttpContext.Response.Redirect(GetSafeReturnUrl(user));
     }
 
     private string GetSafeReturnUrl(AppUser user)

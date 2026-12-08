@@ -1,37 +1,56 @@
 @page "/"
 @inject IProductManager Products
 @inject ICategoryManager Categories
+@implements IDisposable
 
 <PageTitle>Clothique — Premium Cloth Showroom</PageTitle>
 
-<section class="hero">
-    <div class="wrap hero-grid">
-        <div class="hero-copy">
-            <span class="eyebrow">New Season · 2026</span>
-            <h1>Fabric that feels like <em>a statement.</em></h1>
-            <p>Discover handpicked panjabi, saree, kurti and everyday essentials — crafted for comfort and finished with a quiet luxury.</p>
-            <div class="hero-actions">
-                <a class="btn" href="/products">Shop the collection</a>
-                <a class="btn btn-outline" href="/category/womens-fashion">Explore women's edit</a>
-            </div>
-            <div class="hero-metrics">
-                <div><strong>@(_productCount)+</strong><span>Curated styles</span></div>
-                <div><strong>@_categories.Count</strong><span>Collections</span></div>
-                <div><strong>4.9</strong><span>Showroom rating</span></div>
-            </div>
+@if (_categories.Count > 0)
+{
+    <section class="hero-banner"
+             aria-label="Category collections slider"
+             @onmouseenter="() => _sliderPaused = true"
+             @onmouseleave="() => _sliderPaused = false">
+        <div class="hero-banner-track" style="transform: translateX(-@(_activeSlide * 100)%)">
+            @foreach (var c in _categories)
+            {
+                <a class="hero-banner-slide" href="/category/@c.Slug">
+                    @if (!string.IsNullOrWhiteSpace(c.ImageUrl))
+                    {
+                        <img class="hero-banner-bg" src="@c.ImageUrl" alt="" aria-hidden="true" />
+                        <img class="hero-banner-img" src="@c.ImageUrl" alt="@c.Name" />
+                    }
+                    else
+                    {
+                        <div class="hero-banner-fallback">@c.Name</div>
+                    }
+                    <div class="hero-banner-scrim"></div>
+                    <div class="hero-banner-caption">
+                        <span class="hero-banner-pill">@c.Name · @c.ActiveProductCount items →</span>
+                    </div>
+                </a>
+            }
         </div>
-        <div class="hero-visual">
-            <div class="hero-frame">
-                <img src="/images/handloom-saree.svg" alt="Handloom saree collection" />
+
+        @if (_categories.Count > 1)
+        {
+            <button type="button" class="hero-banner-arrow prev" aria-label="Previous category" @onclick="PrevSlide">‹</button>
+            <button type="button" class="hero-banner-arrow next" aria-label="Next category" @onclick="NextSlide">›</button>
+
+            <div class="hero-banner-dots" role="tablist" aria-label="Choose category slide">
+                @for (var i = 0; i < _categories.Count; i++)
+                {
+                    var index = i;
+                    <button type="button"
+                            class="hero-banner-dot @(index == _activeSlide ? "active" : "")"
+                            aria-label="@_categories[index].Name"
+                            aria-selected="@(index == _activeSlide)"
+                            @onclick="() => GoToSlide(index)"></button>
+                }
             </div>
-            <div class="hero-spark">Handpicked fabrics</div>
-            <div class="hero-tag">
-                <strong>Handloom Saree</strong>
-                <span>Traditional weave · limited pieces</span>
-            </div>
-        </div>
-    </div>
-</section>
+        }
+    </section>
+}
 
 <section class="section">
     <div class="wrap">
@@ -139,18 +158,80 @@
     private List<Product> _featured = new();
     private List<Category> _categories = new();
     private List<(Category Parent, List<Category> Children)> _styleRows = new();
-    private int _productCount;
+    private int _activeSlide;
+    private bool _sliderPaused;
+    private DateTime _lastInteractionUtc = DateTime.UtcNow;
+    private CancellationTokenSource? _sliderCts;
 
     protected override async Task OnInitializedAsync()
     {
         _featured = await Products.GetFeaturedAsync(8);
         var all = await Categories.GetAllAsync(activeOnly: true);
-        _categories = all.Where(c => c.ParentCategoryId is null).ToList();
-        _productCount = _categories.Sum(c => c.ActiveProductCount);
+
+        _categories = all
+            .Where(c => c.ParentCategoryId is null)
+            .OrderBy(c => c.DisplayOrder)
+            .ThenBy(c => c.Name)
+            .ToList();
+
         _styleRows = _categories
             .Select(c => (Parent: c, Children: c.Children.Where(ch => ch.IsActive).OrderBy(ch => ch.DisplayOrder).ToList()))
             .Where(r => r.Children.Count > 0)
             .ToList();
-        if (_productCount == 0) _productCount = (await Products.GetAllAsync()).Count(p => p.IsActive);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && _categories.Count > 1 && _sliderCts is null)
+        {
+            _sliderCts = new CancellationTokenSource();
+            _ = RunAutoSlideAsync(_sliderCts.Token);
+        }
+    }
+
+    private async Task RunAutoSlideAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_sliderPaused || _categories.Count <= 1) continue;
+                if ((DateTime.UtcNow - _lastInteractionUtc).TotalSeconds < 4) continue;
+
+                _lastInteractionUtc = DateTime.UtcNow;
+                _activeSlide = (_activeSlide + 1) % _categories.Count;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void PrevSlide()
+    {
+        if (_categories.Count <= 1) return;
+        _lastInteractionUtc = DateTime.UtcNow;
+        _activeSlide = (_activeSlide - 1 + _categories.Count) % _categories.Count;
+    }
+
+    private void NextSlide()
+    {
+        if (_categories.Count <= 1) return;
+        _lastInteractionUtc = DateTime.UtcNow;
+        _activeSlide = (_activeSlide + 1) % _categories.Count;
+    }
+
+    private void GoToSlide(int index)
+    {
+        if (index < 0 || index >= _categories.Count) return;
+        _lastInteractionUtc = DateTime.UtcNow;
+        _activeSlide = index;
+    }
+
+    public void Dispose()
+    {
+        _sliderCts?.Cancel();
+        _sliderCts?.Dispose();
     }
 }
