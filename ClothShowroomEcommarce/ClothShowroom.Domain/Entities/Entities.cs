@@ -95,6 +95,10 @@ public class Customer
     public string Email { get; set; } = "";
     public string Address { get; set; } = "";
     public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string IpAddress { get; set; } = "";
     public string Notes { get; set; } = "";
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -118,6 +122,11 @@ public class Order
     public string ContactPhone { get; set; } = "";
     public string DeliveryAddress { get; set; } = "";
     public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string IpAddress { get; set; } = "";
+    public string VisitorKey { get; set; } = "";
     public string Note { get; set; } = "";
     public string HandledBy { get; set; } = "";
     public List<OrderItem> Items { get; set; } = new();
@@ -214,5 +223,85 @@ public class CartLine
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     public int AvailableStock { get; set; }
+    public decimal LineTotal => UnitPrice * Quantity;
+}
+
+/// <summary>
+/// One row per storefront browser (visitor key) with the best known IP based
+/// location plus optional GPS coordinates shared by the customer.
+/// </summary>
+public class VisitorSession
+{
+    public int Id { get; set; }
+    public string VisitorKey { get; set; } = "";
+    public string IpAddress { get; set; } = "";
+    public string Country { get; set; } = "";
+    public string Region { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    /// <summary>"ip", "gps" or "checkout".</summary>
+    public string GeoSource { get; set; } = "";
+    public string UserAgent { get; set; } = "";
+    public int VisitCount { get; set; } = 1;
+    public DateTime FirstSeenAt { get; set; } = DateTime.UtcNow;
+    public DateTime LastSeenAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Every storefront search term, the result count and where it came from.</summary>
+public class SearchLog
+{
+    public int Id { get; set; }
+    public string VisitorKey { get; set; } = "";
+    public string Term { get; set; } = "";
+    public string NormalizedTerm { get; set; } = "";
+    public string CategorySlug { get; set; } = "";
+    public int ResultCount { get; set; }
+    public string IpAddress { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Latest known state of a visitor's shopping cart. Updated in place while the
+/// cart is active, then marked converted (order placed) or cleared (emptied).
+/// An Active snapshot with no update for 6+ hours is reported as abandoned.
+/// </summary>
+public class CartSnapshot
+{
+    public int Id { get; set; }
+    public string VisitorKey { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public int TotalQuantity { get; set; }
+    public decimal TotalAmount { get; set; }
+    public CartSnapshotStatus Status { get; set; } = CartSnapshotStatus.Active;
+    public int? OrderId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ConvertedAt { get; set; }
+    public List<CartSnapshotItem> Items { get; set; } = new();
+
+    [NotMapped] public int LineCount => Items.Count;
+}
+
+public class CartSnapshotItem
+{
+    public int Id { get; set; }
+    public int CartSnapshotId { get; set; }
+    public CartSnapshot? Snapshot { get; set; }
+    public int ProductVariantId { get; set; }
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = "";
+    public string Options { get; set; } = "";
+    public string ImageUrl { get; set; } = "";
+    public decimal UnitPrice { get; set; }
+    public int Quantity { get; set; }
     public decimal LineTotal => UnitPrice * Quantity;
 }

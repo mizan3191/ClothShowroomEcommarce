@@ -19,6 +19,10 @@ public class AppDbContext : DbContext
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<VisitorSession> VisitorSessions => Set<VisitorSession>();
+    public DbSet<SearchLog> SearchLogs => Set<SearchLog>();
+    public DbSet<CartSnapshot> CartSnapshots => Set<CartSnapshot>();
+    public DbSet<CartSnapshotItem> CartSnapshotItems => Set<CartSnapshotItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -83,6 +87,8 @@ public class AppDbContext : DbContext
             e.Property(x => x.Phone).HasMaxLength(40);
             e.Property(x => x.Email).HasMaxLength(200);
             e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Area).HasMaxLength(160);
+            e.Property(x => x.IpAddress).HasMaxLength(60);
             e.Property(x => x.Notes).HasMaxLength(500);
         });
 
@@ -97,6 +103,9 @@ public class AppDbContext : DbContext
             e.Property(x => x.ContactPhone).HasMaxLength(40);
             e.Property(x => x.DeliveryAddress).HasMaxLength(500);
             e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Area).HasMaxLength(160);
+            e.Property(x => x.IpAddress).HasMaxLength(60);
+            e.Property(x => x.VisitorKey).HasMaxLength(80);
             e.Property(x => x.Note).HasMaxLength(500);
             e.Property(x => x.HandledBy).HasMaxLength(120);
             e.HasIndex(x => x.OrderNumber).IsUnique();
@@ -150,6 +159,58 @@ public class AppDbContext : DbContext
             e.Property(x => x.AuthorName).HasMaxLength(150);
             e.Property(x => x.Body).HasMaxLength(2000).IsRequired();
             e.HasIndex(x => x.ChatConversationId);
+        });
+
+        modelBuilder.Entity<VisitorSession>(e =>
+        {
+            e.Property(x => x.VisitorKey).HasMaxLength(80).IsRequired();
+            e.Property(x => x.IpAddress).HasMaxLength(60);
+            e.Property(x => x.Country).HasMaxLength(120);
+            e.Property(x => x.Region).HasMaxLength(150);
+            e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Area).HasMaxLength(160);
+            e.Property(x => x.GeoSource).HasMaxLength(20);
+            e.Property(x => x.UserAgent).HasMaxLength(300);
+            e.HasIndex(x => x.VisitorKey).IsUnique();
+            e.HasIndex(x => x.LastSeenAt);
+        });
+
+        modelBuilder.Entity<SearchLog>(e =>
+        {
+            e.Property(x => x.VisitorKey).HasMaxLength(80);
+            e.Property(x => x.Term).HasMaxLength(200).IsRequired();
+            e.Property(x => x.NormalizedTerm).HasMaxLength(200);
+            e.Property(x => x.CategorySlug).HasMaxLength(170);
+            e.Property(x => x.IpAddress).HasMaxLength(60);
+            e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Area).HasMaxLength(160);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.NormalizedTerm);
+        });
+
+        modelBuilder.Entity<CartSnapshot>(e =>
+        {
+            e.Property(x => x.VisitorKey).HasMaxLength(80);
+            e.Property(x => x.CustomerName).HasMaxLength(200);
+            e.Property(x => x.CustomerPhone).HasMaxLength(40);
+            e.Property(x => x.City).HasMaxLength(120);
+            e.Property(x => x.Area).HasMaxLength(160);
+            e.Property(x => x.TotalAmount).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.VisitorKey, x.Status });
+            e.HasIndex(x => x.UpdatedAt);
+            e.HasMany(x => x.Items).WithOne(i => i.Snapshot)
+                .HasForeignKey(i => i.CartSnapshotId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CartSnapshotItem>(e =>
+        {
+            e.Property(x => x.ProductName).HasMaxLength(200);
+            e.Property(x => x.Options).HasMaxLength(200);
+            e.Property(x => x.ImageUrl).HasMaxLength(500);
+            e.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            e.HasIndex(x => x.CartSnapshotId);
+            e.HasIndex(x => x.ProductVariantId);
         });
     }
 }

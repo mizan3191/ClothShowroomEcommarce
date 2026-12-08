@@ -39,16 +39,23 @@
                 }
             }
 
-            @if (Can(StaffPages.Chat))
+            @if (Can(StaffPages.Chat) || Can(StaffPages.Insights))
             {
                 <span class="nav-label">Engage</span>
-                <NavLink href="/admin/chat">
-                    <span class="n-ico">✉</span> Live Chat
-                    @if (_chatUnread > 0)
-                    {
-                        <span class="nav-badge">@_chatUnread</span>
-                    }
-                </NavLink>
+                @if (Can(StaffPages.Chat))
+                {
+                    <NavLink href="/admin/chat">
+                        <span class="n-ico">✉</span> Live Chat
+                        @if (_chatUnread > 0)
+                        {
+                            <span class="nav-badge">@_chatUnread</span>
+                        }
+                    </NavLink>
+                }
+                @if (Can(StaffPages.Insights))
+                {
+                    <NavLink href="/admin/insights"><span class="n-ico">◎</span> Customer Insights</NavLink>
+                }
             }
 
             @if (Can(StaffPages.Products) || Can(StaffPages.Categories))

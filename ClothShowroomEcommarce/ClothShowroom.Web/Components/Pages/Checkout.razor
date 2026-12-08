@@ -2,6 +2,9 @@
 @inject CartService Cart
 @inject IOrderManager Orders
 @inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ShopperSession Shopper
+@inject StorefrontAnalytics Analytics
 
 <PageTitle>Checkout — Clothique</PageTitle>
 
@@ -58,6 +61,30 @@
                     </div>
                 </div>
                 <div class="field">
+                    <label>Area location <span class="muted small">(optional)</span></label>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="UseMyLocation" disabled="@_locating">
+                            @(_locating ? "Locating…" : "📍 Use my current location")
+                        </button>
+                        @if (!string.IsNullOrWhiteSpace(_area))
+                        {
+                            <span class="badge badge-delivered">@_area</span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_locationLabel))
+                    {
+                        <div class="cell-sub" style="margin-top:6px">@_locationLabel</div>
+                    }
+                    @if (_locationError is not null)
+                    {
+                        <div class="cell-sub" style="margin-top:6px;color:#b3261e">@_locationError</div>
+                    }
+                    else
+                    {
+                        <div class="cell-sub" style="margin-top:6px">Used only to understand which areas shop with us — never shared publicly.</div>
+                    }
+                </div>
+                <div class="field">
                     <label>Order note (optional)</label>
                     <textarea class="textarea" @bind="_note" placeholder="Any special instruction for delivery or tailoring"></textarea>
                 </div>
@@ -101,9 +128,47 @@
     private string _name = "", _phone = "", _email = "", _address = "", _city = "Dhaka", _zone = "inside", _note = "";
     private string? _error;
     private bool _placing;
+    private bool _locating;
+    private string? _locationError;
+    private string _area = "", _locationLabel = "";
+    private double? _latitude, _longitude;
 
     private decimal DeliveryCharge => _zone == "outside" ? 120 : (Cart.Total >= 2000 ? 0 : 60);
     private decimal GrandTotal => Cart.Total + DeliveryCharge;
+
+    protected override void OnInitialized()
+    {
+        if (!Shopper.HasCoordinates) return;
+        _latitude = Shopper.Latitude;
+        _longitude = Shopper.Longitude;
+        _area = Shopper.Area;
+        _locationLabel = Shopper.Snapshot().Label;
+    }
+
+    private async Task UseMyLocation()
+    {
+        _locating = true;
+        _locationError = null;
+        try
+        {
+            var geo = await JS.InvokeAsync<BrowserGeo>("clothiqueVisitor.currentLocation");
+            var location = await Analytics.ResolveGpsAsync(Shopper.VisitorKey, geo.Latitude, geo.Longitude);
+
+            Shopper.Apply(location);
+            _latitude = geo.Latitude;
+            _longitude = geo.Longitude;
+            _area = location.Area;
+            _locationLabel = $"{location.Label} · {geo.Latitude:0.####}, {geo.Longitude:0.####}";
+        }
+        catch
+        {
+            _locationError = "Location permission was not granted. You can still place the order — we will use the delivery city for area insight.";
+        }
+        finally
+        {
+            _locating = false;
+        }
+    }
 
     private async Task PlaceOrder()
     {
@@ -129,6 +194,11 @@
                 Email = _email,
                 Address = _address,
                 City = _city,
+                Area = string.IsNullOrWhiteSpace(_area) ? Shopper.Area : _area,
+                Latitude = _latitude ?? Shopper.Latitude,
+                Longitude = _longitude ?? Shopper.Longitude,
+                IpAddress = Shopper.IpAddress,
+                VisitorKey = Shopper.VisitorKey,
                 Note = _note,
                 Channel = OrderChannel.Online,
                 HandledBy = "Online Store",
@@ -142,6 +212,9 @@
                 _error = error ?? "Order could not be placed.";
                 return;
             }
+
+            await Analytics.ConvertCartAsync(Shopper, order.Id, _name, _phone, _city,
+                string.IsNullOrWhiteSpace(_area) ? Shopper.Area : _area);
 
             Cart.Clear();
             Nav.NavigateTo($"/order-success/{order.Id}");

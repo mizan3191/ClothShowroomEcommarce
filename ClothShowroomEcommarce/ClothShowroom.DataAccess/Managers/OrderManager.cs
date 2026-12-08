@@ -41,6 +41,11 @@ public class OrderManager : IOrderManager
                 ContactPhone = request.Phone.Trim(),
                 DeliveryAddress = request.Address.Trim(),
                 City = request.City.Trim(),
+                Area = request.Area?.Trim() ?? "",
+                Latitude = request.Latitude,
+                Longitude = request.Longitude,
+                IpAddress = request.IpAddress?.Trim() ?? "",
+                VisitorKey = Truncate(request.VisitorKey?.Trim() ?? "", 80),
                 Note = request.Note.Trim(),
                 HandledBy = request.HandledBy.Trim(),
                 DeliveryCharge = Math.Max(0, request.DeliveryCharge),
@@ -176,6 +181,13 @@ public class OrderManager : IOrderManager
                 if (!string.IsNullOrWhiteSpace(request.Address)) byPhone.Address = request.Address.Trim();
                 if (!string.IsNullOrWhiteSpace(request.City)) byPhone.City = request.City.Trim();
                 if (!string.IsNullOrWhiteSpace(request.Email)) byPhone.Email = request.Email.Trim();
+                if (!string.IsNullOrWhiteSpace(request.Area)) byPhone.Area = request.Area.Trim();
+                if (request.Latitude is not null)
+                {
+                    byPhone.Latitude = request.Latitude;
+                    byPhone.Longitude = request.Longitude;
+                }
+                if (!string.IsNullOrWhiteSpace(request.IpAddress)) byPhone.IpAddress = request.IpAddress.Trim();
                 return byPhone;
             }
         }
@@ -187,12 +199,19 @@ public class OrderManager : IOrderManager
             Email = request.Email?.Trim() ?? "",
             Address = request.Address?.Trim() ?? "",
             City = request.City?.Trim() ?? "",
+            Area = request.Area?.Trim() ?? "",
+            Latitude = request.Latitude,
+            Longitude = request.Longitude,
+            IpAddress = request.IpAddress?.Trim() ?? "",
             CreatedAt = DateTime.UtcNow
         };
         _db.Customers.Add(customer);
         await _db.SaveChangesAsync();
         return customer;
     }
+
+    private static string Truncate(string value, int max) =>
+        value.Length <= max ? value : value[..max];
 
     private async Task<string> NextOrderNumberAsync()
     {

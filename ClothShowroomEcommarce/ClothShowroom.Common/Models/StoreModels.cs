@@ -14,8 +14,13 @@ public class PlaceOrderRequest
     public string Email { get; set; } = "";
     public string Address { get; set; } = "";
     public string City { get; set; } = "";
+    public string Area { get; set; } = "";
     public string Note { get; set; } = "";
     public string HandledBy { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string IpAddress { get; set; } = "";
+    public string VisitorKey { get; set; } = "";
     public Domain.Enums.OrderChannel Channel { get; set; } = Domain.Enums.OrderChannel.Online;
     public decimal DeliveryCharge { get; set; }
     public decimal Discount { get; set; }
@@ -70,4 +75,135 @@ public class ImageUploadRequest
     public string ContentType { get; set; } = "";
     public byte[] Data { get; set; } = Array.Empty<byte>();
     public bool IsPrimary { get; set; }
+}
+
+// ── Customer behaviour / analytics ──────────────────────────────────────────
+
+public class SearchTermStatDto
+{
+    public string Term { get; set; } = "";
+    public int Count { get; set; }
+    public int ZeroResults { get; set; }
+    public double AverageResults { get; set; }
+    public DateTime LastSearchedAt { get; set; }
+}
+
+public class SearchLogDto
+{
+    public string Term { get; set; } = "";
+    public string CategorySlug { get; set; } = "";
+    public int ResultCount { get; set; }
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public string VisitorKey { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+}
+
+public class CartSnapshotItemDto
+{
+    public string ProductName { get; set; } = "";
+    public string Options { get; set; } = "";
+    public string ImageUrl { get; set; } = "";
+    public decimal UnitPrice { get; set; }
+    public int Quantity { get; set; }
+    public decimal LineTotal { get; set; }
+}
+
+public class CartSnapshotDto
+{
+    public int Id { get; set; }
+    public string VisitorKey { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public string Status { get; set; } = "";
+    public int LineCount { get; set; }
+    public int TotalQuantity { get; set; }
+    public decimal TotalAmount { get; set; }
+    public int? OrderId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? ConvertedAt { get; set; }
+    public List<CartSnapshotItemDto> Items { get; set; } = new();
+    public string ItemSummary => string.Join(", ", Items.Select(i => $"{i.Quantity}× {i.ProductName}"));
+}
+
+public class AreaDemandDto
+{
+    public string Area { get; set; } = "";
+    public int Orders { get; set; }
+    public decimal Revenue { get; set; }
+    public int Customers { get; set; }
+    public int Visitors { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public DateTime? LastOrderAt { get; set; }
+}
+
+public class VisitorPointDto
+{
+    public string VisitorKey { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public string IpAddress { get; set; } = "";
+    public string GeoSource { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public int VisitCount { get; set; }
+    public DateTime LastSeenAt { get; set; }
+}
+
+public class CartProductStatDto
+{
+    public string ProductName { get; set; } = "";
+    public int Carts { get; set; }
+    public int Quantity { get; set; }
+    public decimal Value { get; set; }
+}
+
+public class LocationOrderDto
+{
+    public int OrderId { get; set; }
+    public string OrderNumber { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Area { get; set; } = "";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public decimal TotalAmount { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class CustomerInsights
+{
+    public int TotalVisitors { get; set; }
+    public int VisitorsLast7Days { get; set; }
+    public int VisitorsWithGps { get; set; }
+    public int TotalSearches { get; set; }
+    public int SearchesLast7Days { get; set; }
+    public int DistinctSearchTerms { get; set; }
+    public int ZeroResultSearches { get; set; }
+
+    public int ActiveCarts { get; set; }
+    public decimal ActiveCartValue { get; set; }
+    public int AbandonedCarts { get; set; }
+    public decimal AbandonedCartValue { get; set; }
+    public int ConvertedCarts { get; set; }
+    public int ClearedCarts { get; set; }
+    public double CartConversionRate { get; set; }
+
+    public int TotalOrders { get; set; }
+    public int OrdersWithLocation { get; set; }
+    public int AreasReached { get; set; }
+
+    public List<SearchTermStatDto> TopSearchTerms { get; set; } = new();
+    public List<SearchLogDto> RecentSearches { get; set; } = new();
+    public List<SearchLogDto> ZeroResultTerms { get; set; } = new();
+    public List<CartSnapshotDto> AbandonedCartList { get; set; } = new();
+    public List<CartProductStatDto> MostAddedProducts { get; set; } = new();
+    public List<TopProductDto> TopOrderedProducts { get; set; } = new();
+    public List<AreaDemandDto> AreaDemand { get; set; } = new();
+    public List<VisitorPointDto> VisitorPoints { get; set; } = new();
+    public List<LocationOrderDto> RecentLocatedOrders { get; set; } = new();
 }

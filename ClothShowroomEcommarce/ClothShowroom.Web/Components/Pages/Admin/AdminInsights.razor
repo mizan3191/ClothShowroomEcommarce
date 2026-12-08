@@ -1,0 +1,336 @@
+@page "/admin/insights"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IAnalyticsManager Analytics
+
+<PageTitle>Customer Insights — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Customer behaviour</span>
+        <h1 style="font-size:2.3rem">Customer insights</h1>
+        <p class="muted">What shoppers search for, what they leave in their carts and where they order from.</p>
+    </div>
+    <div class="row-actions">
+        <button class="btn btn-outline btn-sm" @onclick="LoadAsync" disabled="@_loading">
+            @(_loading ? "Refreshing…" : "Refresh data")
+        </button>
+    </div>
+</div>
+
+@if (_data is null)
+{
+    <div class="empty-state"><div class="e-ico">◌</div><h3>Loading insights…</h3></div>
+}
+else
+{
+    <div class="stat-grid">
+        <div class="stat-card accent">
+            <div class="s-ico">◉</div>
+            <div class="s-label">Visitors tracked</div>
+            <div class="s-value">@_data.TotalVisitors</div>
+            <div class="s-meta">@_data.VisitorsLast7Days in last 7 days · @_data.VisitorsWithGps shared GPS</div>
+        </div>
+        <div class="stat-card">
+            <div class="s-ico">⌕</div>
+            <div class="s-label">Searches</div>
+            <div class="s-value">@_data.TotalSearches</div>
+            <div class="s-meta">@_data.DistinctSearchTerms terms · @_data.ZeroResultSearches with no results</div>
+        </div>
+        <div class="stat-card gold">
+            <div class="s-ico">🛍</div>
+            <div class="s-label">Open carts</div>
+            <div class="s-value">৳@_data.ActiveCartValue.ToString("N0")</div>
+            <div class="s-meta">@_data.ActiveCarts active · @_data.AbandonedCarts abandoned (৳@_data.AbandonedCartValue.ToString("N0"))</div>
+        </div>
+        <div class="stat-card">
+            <div class="s-ico">◎</div>
+            <div class="s-label">Areas reached</div>
+            <div class="s-value">@_data.AreasReached</div>
+            <div class="s-meta">@_data.OrdersWithLocation orders with GPS · @_data.CartConversionRate% cart conversion</div>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head">
+                <h3>Top search terms</h3>
+                <span class="badge badge-delivered">@_data.SearchesLast7Days in 7 days</span>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Search</th><th>Searches</th><th>Avg results</th><th>No results</th><th>Last seen</th></tr></thead>
+                    <tbody>
+                        @if (_data.TopSearchTerms.Count == 0)
+                        {
+                            <tr><td colspan="5" class="muted small">No storefront searches recorded yet.</td></tr>
+                        }
+                        @foreach (var s in _data.TopSearchTerms)
+                        {
+                            <tr>
+                                <td class="cell-main">@s.Term</td>
+                                <td>@s.Count</td>
+                                <td>@s.AverageResults</td>
+                                <td><span class="badge @(s.ZeroResults > 0 ? "badge-cancelled" : "badge-delivered")">@s.ZeroResults</span></td>
+                                <td class="cell-sub">@s.LastSearchedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><h3>Searches with no results</h3><span class="badge badge-partial">Demand gaps</span></div>
+            <div class="panel-body" style="padding-top:8px">
+                @if (_data.ZeroResultTerms.Count == 0)
+                {
+                    <p class="muted small">Every recent search found something. Nice.</p>
+                }
+                else
+                {
+                    <div class="list-mini">
+                        @foreach (var s in _data.ZeroResultTerms)
+                        {
+                            <div class="row">
+                                <div>
+                                    <div class="l">“@s.Term”</div>
+                                    <div class="s">@(string.IsNullOrWhiteSpace(s.City) ? "Unknown area" : s.City) · @s.CreatedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</div>
+                                </div>
+                                <span class="badge badge-cancelled">0 found</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head">
+                <h3>Abandoned carts</h3>
+                <span class="badge badge-partial">@_data.AbandonedCarts idle 6h+</span>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Shopper</th><th>Items left</th><th>Value</th><th>Area</th><th>Last active</th></tr></thead>
+                    <tbody>
+                        @if (_data.AbandonedCartList.Count == 0)
+                        {
+                            <tr><td colspan="5" class="muted small">No abandoned carts right now.</td></tr>
+                        }
+                        @foreach (var c in _data.AbandonedCartList)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="cell-main">@(string.IsNullOrWhiteSpace(c.CustomerName) ? "Guest shopper" : c.CustomerName)</div>
+                                    <div class="cell-sub">@ShortKey(c.VisitorKey)</div>
+                                </td>
+                                <td>
+                                    <div>@c.TotalQuantity item@(c.TotalQuantity == 1 ? "" : "s")</div>
+                                    <div class="cell-sub">@c.ItemSummary</div>
+                                </td>
+                                <td class="amount-strong">৳@c.TotalAmount.ToString("N0")</td>
+                                <td>@(string.IsNullOrWhiteSpace(c.City) ? "—" : c.City)<div class="cell-sub">@c.Area</div></td>
+                                <td class="cell-sub">@c.UpdatedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><h3>Most added to carts</h3><span class="badge badge-delivered">Demand signal</span></div>
+            <div class="panel-body" style="padding-top:8px">
+                @if (_data.MostAddedProducts.Count == 0)
+                {
+                    <p class="muted small">No cart activity captured yet.</p>
+                }
+                else
+                {
+                    <div class="list-mini">
+                        @foreach (var p in _data.MostAddedProducts)
+                        {
+                            <div class="row">
+                                <div>
+                                    <div class="l">@p.ProductName</div>
+                                    <div class="s">@p.Carts cart@(p.Carts == 1 ? "" : "s") · @p.Quantity added</div>
+                                </div>
+                                <div class="amount-strong">৳@p.Value.ToString("N0")</div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head"><h3>Most ordered products</h3><span class="badge badge-delivered">Actual sales</span></div>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>Product</th><th>Units ordered</th><th>Revenue</th></tr></thead>
+                <tbody>
+                    @if (_data.TopOrderedProducts.Count == 0)
+                    {
+                        <tr><td colspan="3" class="muted small">No orders recorded yet.</td></tr>
+                    }
+                    @foreach (var p in _data.TopOrderedProducts)
+                    {
+                        <tr>
+                            <td class="cell-main">@p.Name</td>
+                            <td>@p.Quantity</td>
+                            <td class="amount-strong">৳@p.Revenue.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head"><h3>Area demand</h3><span class="badge badge-delivered">Orders by city</span></div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Area</th><th>Orders</th><th>Revenue</th><th>Visitors</th><th>Last order</th></tr></thead>
+                    <tbody>
+                        @if (_data.AreaDemand.Count == 0)
+                        {
+                            <tr><td colspan="5" class="muted small">No orders or visitor areas captured yet.</td></tr>
+                        }
+                        @foreach (var a in _data.AreaDemand)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="cell-main">@a.Area</div>
+                                    @if (a.Latitude is not null && a.Longitude is not null)
+                                    {
+                                        <div class="cell-sub">@a.Latitude?.ToString("0.####"), @a.Longitude?.ToString("0.####")</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="cell-sub">IP / city based</div>
+                                    }
+                                </td>
+                                <td>@a.Orders<div class="cell-sub">@a.Customers customers</div></td>
+                                <td class="amount-strong">৳@a.Revenue.ToString("N0")</td>
+                                <td>@a.Visitors</td>
+                                <td class="cell-sub">@(a.LastOrderAt?.ToLocalTime().ToString("dd MMM yyyy") ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><h3>Recent GPS locations</h3><span class="badge badge-delivered">@_data.VisitorsWithGps shared</span></div>
+            <div class="panel-body" style="padding-top:8px">
+                @if (_data.VisitorPoints.Count == 0)
+                {
+                    <p class="muted small">No customer has shared device location yet. The checkout page asks for it with permission.</p>
+                }
+                else
+                {
+                    <div class="list-mini">
+                        @foreach (var v in _data.VisitorPoints)
+                        {
+                            <div class="row">
+                                <div>
+                                    <div class="l">@(string.IsNullOrWhiteSpace(v.Area) ? v.City : $"{v.Area}, {v.City}")</div>
+                                    <div class="s">@v.IpAddress · @v.GeoSource · @v.VisitCount visit@(v.VisitCount == 1 ? "" : "s")</div>
+                                </div>
+                                <div class="cell-sub" style="text-align:right">
+                                    @v.Latitude?.ToString("0.###"), @v.Longitude?.ToString("0.###")<br />
+                                    @v.LastSeenAt.ToLocalTime().ToString("dd MMM · hh:mm tt")
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head"><h3>Recent searches</h3><span class="badge badge-delivered">Live feed</span></div>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>Search</th><th>Where</th><th>Results</th><th>Shopper</th><th>When</th></tr></thead>
+                <tbody>
+                    @if (_data.RecentSearches.Count == 0)
+                    {
+                        <tr><td colspan="5" class="muted small">No searches recorded yet.</td></tr>
+                    }
+                    @foreach (var s in _data.RecentSearches)
+                    {
+                        <tr>
+                            <td class="cell-main">@s.Term</td>
+                            <td>@(string.IsNullOrWhiteSpace(s.CategorySlug) ? "All products" : s.CategorySlug)<div class="cell-sub">@(string.IsNullOrWhiteSpace(s.City) ? "Unknown area" : s.City)</div></td>
+                            <td><span class="badge @(s.ResultCount == 0 ? "badge-cancelled" : "badge-delivered")">@s.ResultCount</span></td>
+                            <td class="cell-sub">@ShortKey(s.VisitorKey)</td>
+                            <td class="cell-sub">@s.CreatedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><h3>Orders with location</h3><a class="link-arrow" href="/admin/online-orders">All orders</a></div>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th>Order</th><th>Customer</th><th>Area</th><th>Coordinates</th><th>Total</th></tr></thead>
+                <tbody>
+                    @if (_data.RecentLocatedOrders.Count == 0)
+                    {
+                        <tr><td colspan="5" class="muted small">No order has GPS coordinates yet.</td></tr>
+                    }
+                    @foreach (var o in _data.RecentLocatedOrders)
+                    {
+                        <tr>
+                            <td><a class="cell-main" href="/admin/order/@o.OrderId">@o.OrderNumber</a><div class="cell-sub">@o.CreatedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</div></td>
+                            <td>@o.CustomerName</td>
+                            <td>@o.City<div class="cell-sub">@o.Area</div></td>
+                            <td class="cell-sub">@o.Latitude?.ToString("0.####"), @o.Longitude?.ToString("0.####")</td>
+                            <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <p class="muted small" style="margin-top:16px">
+        Data sources: each storefront browser gets a visitor key; IP geolocation fills city/region; customers may share
+        device GPS from checkout; searches, cart contents and placed orders are stored as they happen.
+        Carts idle for more than 6 hours are reported as abandoned.
+    </p>
+}
+
+@code {
+    private CustomerInsights? _data;
+    private bool _loading;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _data = await Analytics.GetInsightsAsync();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string ShortKey(string? key) =>
+        string.IsNullOrWhiteSpace(key) ? "Guest" : key.Length <= 14 ? key : key[..14] + "…";
+}

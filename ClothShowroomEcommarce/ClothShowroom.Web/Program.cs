@@ -54,6 +54,8 @@ builder.Services.AddScoped(sp =>
 
 builder.Services.AddDataAccessManagers();
 builder.Services.AddScoped<CartService>();
+builder.Services.AddScoped<ShopperSession>();
+builder.Services.AddSingleton<StorefrontAnalytics>();
 builder.Services.AddSingleton<ChatService>();
 builder.Services.AddScoped<InvoicePdfService>();
 

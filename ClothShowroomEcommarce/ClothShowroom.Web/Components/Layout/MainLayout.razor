@@ -4,6 +4,9 @@
 @inject CartService CartSvc
 @inject NavigationManager Nav
 @inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JS
+@inject ShopperSession Shopper
+@inject StorefrontAnalytics Analytics
 @implements IDisposable
 
 <div class="shop-shell">
@@ -144,6 +147,31 @@
     {
         _count = CartSvc.Count;
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            var key = await JS.InvokeAsync<string>("clothiqueVisitor.key");
+            Shopper.VisitorKey = key;
+
+            BrowserGeo? saved = null;
+            try { saved = await JS.InvokeAsync<BrowserGeo?>("clothiqueVisitor.savedLocation"); }
+            catch { /* storage unavailable */ }
+
+            var location = await Analytics.TouchAsync(key, saved?.Latitude, saved?.Longitude);
+            Shopper.Apply(location);
+
+            if (!CartSvc.IsEmpty)
+                await Analytics.SaveCartAsync(Shopper, CartSvc.Lines);
+        }
+        catch
+        {
+            // JS interop or analytics unavailable — storefront continues normally.
+        }
     }
 
     public void Dispose() => CartSvc.Changed -= OnCartChanged;

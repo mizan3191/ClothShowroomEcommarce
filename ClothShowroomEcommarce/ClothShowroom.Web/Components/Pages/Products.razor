@@ -2,6 +2,8 @@
 @page "/category/{CategorySlug}"
 @inject IProductManager ProductMgr
 @inject ICategoryManager Categories
+@inject ShopperSession Shopper
+@inject StorefrontAnalytics Analytics
 
 <PageTitle>@(ActiveCategory is null ? "Shop" : ActiveCategory.Name) — Clothique</PageTitle>
 
@@ -106,7 +108,7 @@
         _loading = false;
     }
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(bool logSearch = false)
     {
         _categories = await Categories.GetAllAsync(activeOnly: true);
         _topCategories = _categories.Where(c => c.ParentCategoryId is null).ToList();
@@ -123,6 +125,9 @@
             .ToList() ?? new List<Category>();
 
         _products = await ProductMgr.GetStorefrontAsync(CategorySlug, _search, _sort);
+
+        if (logSearch && !string.IsNullOrWhiteSpace(_search))
+            await Analytics.LogSearchAsync(Shopper, _search, CategorySlug, _products.Count);
     }
 
     private bool IsPrimaryActive(Category c) =>
@@ -130,7 +135,7 @@
 
     private async Task OnSearchKey(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter") await LoadAsync();
+        if (e.Key == "Enter") await LoadAsync(logSearch: true);
     }
 
     private async Task OnSortChange()

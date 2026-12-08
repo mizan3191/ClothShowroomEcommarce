@@ -31,3 +31,10 @@ public enum PaymentStatus
     Partial,
     Paid
 }
+
+public enum CartSnapshotStatus
+{
+    Active,
+    Converted,
+    Cleared
+}

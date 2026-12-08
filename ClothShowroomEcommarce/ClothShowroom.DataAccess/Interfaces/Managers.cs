@@ -70,3 +70,8 @@ public interface IDashboardManager
 {
     Task<DashboardSummary> GetSummaryAsync();
 }
+
+public interface IAnalyticsManager
+{
+    Task<CustomerInsights> GetInsightsAsync();
+}

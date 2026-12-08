@@ -4,6 +4,15 @@ namespace ClothShowroom.Web.Services;
 
 public class CartService
 {
+    private readonly ShopperSession _shopper;
+    private readonly StorefrontAnalytics _analytics;
+
+    public CartService(ShopperSession shopper, StorefrontAnalytics analytics)
+    {
+        _shopper = shopper;
+        _analytics = analytics;
+    }
+
     public List<CartLine> Lines { get; } = new();
     public event Action? Changed;
 
@@ -47,5 +56,9 @@ public class CartService
         Notify();
     }
 
-    private void Notify() => Changed?.Invoke();
+    private void Notify()
+    {
+        Changed?.Invoke();
+        _ = _analytics.SaveCartAsync(_shopper, Lines);
+    }
 }
