@@ -262,3 +262,134 @@ public class SupplierSummaryDto
     public decimal TotalDue => Math.Max(0, TotalPurchased - TotalPaid);
     public DateTime? LastPurchaseDate { get; set; }
 }
+
+/// <summary>One product row in the staff stock &amp; pricing / profit report.</summary>
+public class ProductStockRow
+{
+    public int ProductId { get; set; }
+    public string Name { get; set; } = "";
+    public string ImageUrl { get; set; } = "";
+    public string Brand { get; set; } = "";
+    public string Fabric { get; set; } = "";
+    public string Category { get; set; } = "";
+    public int? CategoryId { get; set; }
+    public int? ParentCategoryId { get; set; }
+    public bool IsActive { get; set; }
+    public bool IsFeatured { get; set; }
+    public decimal BasePrice { get; set; }
+    public decimal? DiscountPrice { get; set; }
+    public List<ProductStockVariantRow> Variants { get; set; } = new();
+
+    public int VariantCount => Variants.Count;
+
+    // ── Buying side ────────────────────────────────────────────────
+    public int PurchasedQty => Variants.Sum(v => v.PurchasedQty);
+    public decimal PurchaseAmount => Variants.Sum(v => v.PurchaseAmount);
+    public bool HasPurchase => PurchasedQty > 0;
+    public DateTime? LastPurchasedAt => Variants
+        .Where(v => v.LastPurchasedAt.HasValue)
+        .OrderByDescending(v => v.LastPurchasedAt)
+        .Select(v => v.LastPurchasedAt)
+        .FirstOrDefault();
+
+    // ── Selling side (cancelled orders excluded) ──────────────────
+    public int SoldQty => Variants.Sum(v => v.SoldQty);
+    public decimal SoldRevenue => Variants.Sum(v => v.SoldRevenue);
+    public decimal SoldCost => Variants.Sum(v => v.SoldCost);
+    public int UncostedSoldQty => Variants
+        .Where(v => v.SoldQty > 0 && v.AverageCost <= 0)
+        .Sum(v => v.SoldQty);
+    public decimal CostedSoldRevenue => Variants
+        .Where(v => v.AverageCost > 0)
+        .Sum(v => v.SoldRevenue);
+
+    /// <summary>Revenue of sold units minus the purchase cost of those same units.</summary>
+    public decimal RealizedProfit => Variants
+        .Where(v => v.AverageCost > 0)
+        .Sum(v => v.SoldProfit);
+
+    public decimal? RealizedMarginPercent => CostedSoldRevenue > 0
+        ? Math.Round(RealizedProfit / CostedSoldRevenue * 100m, 1)
+        : null;
+
+    public bool HasCostedSales => Variants.Any(v => v.SoldQty > 0 && v.AverageCost > 0);
+
+    // ── Remaining stock ───────────────────────────────────────────
+    public int TotalStock => Variants.Sum(v => v.Stock);
+    public decimal StockValue => Variants.Sum(v => v.StockValue);
+    public decimal RetailValue => Variants.Sum(v => v.RetailValue);
+    public decimal PotentialProfit => Variants
+        .Where(v => v.AverageCost > 0)
+        .Sum(v => v.RetailValue - v.StockValue);
+    public int LowStockCount => Variants.Count(v => v.LowStock);
+    public int OutOfStockCount => Variants.Count(v => v.OutOfStock);
+    public int ActiveVariantCount => Variants.Count(v => v.IsActive);
+
+    public decimal? SellPriceMin => Variants.Count == 0 ? null : Variants.Min(v => v.SellPrice);
+    public decimal? SellPriceMax => Variants.Count == 0 ? null : Variants.Max(v => v.SellPrice);
+    public decimal EffectiveSellPrice => DiscountPrice is > 0 ? DiscountPrice.Value : BasePrice;
+
+    public decimal? BuyPriceMin => Variants.Where(v => v.PurchasedQty > 0).Select(v => (decimal?)v.AverageCost).Min();
+    public decimal? BuyPriceMax => Variants.Where(v => v.PurchasedQty > 0).Select(v => (decimal?)v.AverageCost).Max();
+    public bool HasCost => Variants.Any(v => v.AverageCost > 0);
+
+    public string SellPriceLabel
+    {
+        get
+        {
+            if (SellPriceMin is null) return "—";
+            return SellPriceMax is not null && SellPriceMax != SellPriceMin
+                ? $"৳{SellPriceMin.Value:N0} – ৳{SellPriceMax.Value:N0}"
+                : $"৳{SellPriceMin.Value:N0}";
+        }
+    }
+
+    public string BuyPriceLabel
+    {
+        get
+        {
+            if (!HasPurchase || !HasCost) return "No purchase cost";
+            return BuyPriceMax is not null && BuyPriceMax != BuyPriceMin
+                ? $"৳{BuyPriceMin!.Value:N0} – ৳{BuyPriceMax.Value:N0}"
+                : $"৳{BuyPriceMin!.Value:N0}";
+        }
+    }
+
+    public string StockState => TotalStock <= 0 ? "Out of stock" : LowStockCount > 0 ? "Low stock" : "In stock";
+}
+
+/// <summary>One Size + Colour variant inside a <see cref="ProductStockRow"/>.</summary>
+public class ProductStockVariantRow
+{
+    public int VariantId { get; set; }
+    public string Sku { get; set; } = "";
+    public string Size { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int Stock { get; set; }
+    public int LowStockThreshold { get; set; }
+    public decimal SellPrice { get; set; }
+    public bool IsActive { get; set; }
+
+    // Buy side: weighted average of every purchase of this variant.
+    public int PurchasedQty { get; set; }
+    public decimal PurchaseAmount { get; set; }
+    public decimal AverageCost => PurchasedQty > 0 ? Math.Round(PurchaseAmount / PurchasedQty, 2) : 0m;
+    public DateTime? LastPurchasedAt { get; set; }
+
+    // Sell side: actual quantities and prices from non-cancelled orders.
+    public int SoldQty { get; set; }
+    public decimal SoldRevenue { get; set; }
+    public decimal SoldCost => SoldQty * AverageCost;
+    public decimal SoldProfit => SoldRevenue - SoldCost;
+    public bool CostMissing => SoldQty > 0 && AverageCost <= 0;
+
+    public decimal StockValue => Stock * AverageCost;
+    public decimal RetailValue => Stock * SellPrice;
+    public decimal UnitProfit => SellPrice - AverageCost;
+    public decimal? MarginPercent => AverageCost > 0 && SellPrice > 0
+        ? Math.Round(UnitProfit / SellPrice * 100m, 1)
+        : null;
+
+    public bool OutOfStock => Stock <= 0;
+    public bool LowStock => !OutOfStock && Stock <= LowStockThreshold;
+}

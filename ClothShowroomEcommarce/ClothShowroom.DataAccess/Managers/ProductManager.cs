@@ -3,6 +3,7 @@ using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.DataAccess.Search;
 using ClothShowroom.Domain.Entities;
+using ClothShowroom.Domain.Enums;
 
 namespace ClothShowroom.DataAccess.Managers;
 
@@ -90,6 +91,149 @@ public class ProductManager : IProductManager
     public Task<List<Product>> GetAllAsync() =>
         BaseQuery().AsNoTracking()
             .OrderByDescending(p => p.CreatedAt).ToListAsync();
+
+    public async Task<List<ProductStockRow>> GetStockReportAsync()
+    {
+        var products = await BaseQuery().AsNoTracking()
+            .OrderBy(p => p.Name)
+            .ToListAsync();
+
+        var productIds = products.Select(p => p.Id).ToList();
+        if (productIds.Count == 0) return new List<ProductStockRow>();
+
+        // Buying side: every purchase line for these products.
+        var purchaseItems = await _db.PurchaseItems
+            .Where(i => productIds.Contains(i.ProductId))
+            .Select(i => new
+            {
+                i.ProductVariantId,
+                i.Quantity,
+                i.UnitCost,
+                PurchaseDate = i.Purchase!.PurchaseDate
+            })
+            .ToListAsync();
+
+        var purchaseStats = purchaseItems
+            .GroupBy(i => i.ProductVariantId)
+            .ToDictionary(
+                g => g.Key,
+                g => (
+                    Qty: g.Sum(i => i.Quantity),
+                    Amount: g.Sum(i => i.UnitCost * i.Quantity),
+                    LastDate: g.Max(i => i.PurchaseDate)));
+
+        // Fallback when an older stock-in only exists in the movement ledger.
+        var purchaseMovements = await _db.StockMovements
+            .Where(m => productIds.Contains(m.ProductId) && m.MovementType == StockMovementType.Purchase)
+            .Select(m => new
+            {
+                m.ProductVariantId,
+                m.QuantityChange,
+                m.UnitAmount,
+                m.CreatedAt
+            })
+            .ToListAsync();
+
+        var movementStats = purchaseMovements
+            .GroupBy(m => m.ProductVariantId)
+            .ToDictionary(
+                g => g.Key,
+                g => (
+                    Qty: g.Sum(m => m.QuantityChange),
+                    Amount: g.Sum(m => m.UnitAmount * m.QuantityChange),
+                    LastDate: g.Max(m => m.CreatedAt)));
+
+        // Selling side: actual order lines, cancelled orders excluded.
+        var sales = await (
+            from i in _db.OrderItems
+            join o in _db.Orders on i.OrderId equals o.Id
+            where o.Status != OrderStatus.Cancelled
+            select new { i.ProductVariantId, i.Quantity, i.UnitPrice })
+            .ToListAsync();
+
+        var salesStats = sales
+            .GroupBy(i => i.ProductVariantId)
+            .ToDictionary(
+                g => g.Key,
+                g => (
+                    Qty: g.Sum(i => i.Quantity),
+                    Revenue: g.Sum(i => i.UnitPrice * i.Quantity)));
+
+        var rows = new List<ProductStockRow>(products.Count);
+
+        foreach (var product in products)
+        {
+            var row = new ProductStockRow
+            {
+                ProductId = product.Id,
+                Name = product.Name,
+                ImageUrl = product.ImageUrl,
+                Brand = product.Brand,
+                Fabric = product.Fabric,
+                CategoryId = product.CategoryId,
+                ParentCategoryId = product.Category?.ParentCategoryId,
+                IsActive = product.IsActive,
+                IsFeatured = product.IsFeatured,
+                BasePrice = product.BasePrice,
+                DiscountPrice = product.DiscountPrice,
+                Category = product.Category is null
+                    ? "—"
+                    : product.Category.ParentCategory is null
+                        ? product.Category.Name
+                        : $"{product.Category.ParentCategory.Name} · {product.Category.Name}"
+            };
+
+            foreach (var variant in product.Variants.OrderBy(v => v.Color).ThenBy(v => v.Size))
+            {
+                var purchasedQty = 0;
+                var purchaseAmount = 0m;
+                DateTime? purchasedAt = null;
+
+                if (purchaseStats.TryGetValue(variant.Id, out var purchase))
+                {
+                    purchasedQty = purchase.Qty;
+                    purchaseAmount = purchase.Amount;
+                    purchasedAt = purchase.LastDate;
+                }
+                else if (movementStats.TryGetValue(variant.Id, out var movement))
+                {
+                    purchasedQty = movement.Qty;
+                    purchaseAmount = movement.Amount;
+                    purchasedAt = movement.LastDate;
+                }
+
+                var soldQty = 0;
+                var soldRevenue = 0m;
+
+                if (salesStats.TryGetValue(variant.Id, out var sale))
+                {
+                    soldQty = sale.Qty;
+                    soldRevenue = sale.Revenue;
+                }
+
+                row.Variants.Add(new ProductStockVariantRow
+                {
+                    VariantId = variant.Id,
+                    Sku = variant.Sku,
+                    Size = variant.Size,
+                    Color = variant.Color,
+                    Stock = variant.StockQuantity,
+                    LowStockThreshold = variant.LowStockThreshold,
+                    SellPrice = variant.Price > 0 ? variant.Price : product.EffectivePrice,
+                    IsActive = variant.IsActive,
+                    PurchasedQty = purchasedQty,
+                    PurchaseAmount = purchaseAmount,
+                    LastPurchasedAt = purchasedAt,
+                    SoldQty = soldQty,
+                    SoldRevenue = soldRevenue
+                });
+            }
+
+            rows.Add(row);
+        }
+
+        return rows;
+    }
 
     public Task<Product?> GetAsync(int id) =>
         BaseQuery().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);

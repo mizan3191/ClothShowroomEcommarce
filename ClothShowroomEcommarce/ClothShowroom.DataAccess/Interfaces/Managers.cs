@@ -37,6 +37,7 @@ public interface IProductManager
     Task<ProductSearchResponse> SearchStorefrontAsync(string? search, string? categorySlug = null, string? sort = null, int take = 0);
     Task<List<Product>> GetFeaturedAsync(int take = 8);
     Task<List<Product>> GetAllAsync();
+    Task<List<ProductStockRow>> GetStockReportAsync();
     Task<Product?> GetAsync(int id);
     Task<Product?> GetBySlugAsync(string slug);
     Task<(Product? Item, string? Error)> CreateAsync(Product product, IEnumerable<ProductVariant> variants, IEnumerable<ImageUploadRequest>? images = null);

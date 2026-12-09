@@ -1,0 +1,506 @@
+@page "/admin/product-stock"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IProductManager Products
+@inject ICategoryManager Categories
+
+<PageTitle>Stock &amp; Profit — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Catalog &amp; Profit</span>
+        <h1 style="font-size:2.3rem">Stock &amp; profit</h1>
+        <p class="muted">Koto taka diye kinlen, koto taka te bikri holo, ar ei dutor parthokkoi lav — every product.</p>
+    </div>
+    <div class="row-actions">
+        <a class="btn btn-outline btn-sm" href="/admin/products">Products</a>
+        <a class="btn btn-outline btn-sm" href="/admin/purchases/new">+ Buy stock</a>
+        <a class="btn btn-sm" href="/admin/products/new">+ New product</a>
+    </div>
+</div>
+
+<div class="form-success" style="margin-bottom:18px">
+    <strong>Profit calculation:</strong> sold revenue − purchase cost of the sold units.
+    Remaining stock is not counted as profit; it is shown separately as stock on hand.
+    Cancelled orders are excluded.
+</div>
+
+@if (_products.Sum(p => p.UncostedSoldQty) > 0)
+{
+    <div style="background:#fdf3e2;border:1px solid #f0dcb4;color:#975c08;padding:12px 16px;border-radius:12px;margin-bottom:18px">
+        <strong>Cost missing on @_products.Sum(p => p.UncostedSoldQty) sold units.</strong>
+        Those units have no purchase record, so their revenue is not included in realised profit.
+        Add the purchase cost from <a href="/admin/purchases/new">Buy stock</a> to make the profit exact.
+    </div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card">
+        <div class="s-label">Purchased (buy total)</div>
+        <div class="s-value">৳@_products.Sum(p => p.PurchaseAmount).ToString("N0")</div>
+        <div class="s-meta">@_products.Sum(p => p.PurchasedQty).ToString("N0") units bought · cost of goods</div>
+    </div>
+    <div class="stat-card">
+        <div class="s-label">Sold so far (revenue)</div>
+        <div class="s-value">৳@_products.Sum(p => p.SoldRevenue).ToString("N0")</div>
+        <div class="s-meta">@_products.Sum(p => p.SoldQty).ToString("N0") units sold · cancelled orders excluded</div>
+    </div>
+    <div class="stat-card accent">
+        <div class="s-label">Cost of sold units</div>
+        <div class="s-value">৳@_products.Sum(p => p.SoldCost).ToString("N0")</div>
+        <div class="s-meta">Purchase cost of the units already sold</div>
+    </div>
+    <div class="stat-card gold">
+        <div class="s-label">Realised profit</div>
+        <div class="s-value">৳@_products.Sum(p => p.RealizedProfit).ToString("N0")</div>
+        <div class="s-meta">
+            Sold revenue − cost of sold units
+            @if (_products.Sum(p => p.UncostedSoldQty) > 0)
+            {
+                <span> · @_products.Sum(p => p.UncostedSoldQty) sold units missing cost</span>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Product profit ledger</h2>
+        <div class="tools">
+            <input class="input" style="min-width:240px" placeholder="Search product, brand, fabric, SKU…" @bind="_search" @bind:event="oninput" />
+            <select class="select" style="min-width:170px" @bind="_category" @bind:event="onchange">
+                <option value="">All categories</option>
+                @foreach (var parent in _topCategories)
+                {
+                    <optgroup label="@parent.Name">
+                        <option value="@parent.Id">@parent.Name (all)</option>
+                        @foreach (var ch in parent.Children.OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name))
+                        {
+                            <option value="@ch.Id">@ch.Name</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+            <select class="select" style="min-width:140px" @bind="_stockFilter" @bind:event="onchange">
+                <option value="">All stock</option>
+                <option value="in">In stock</option>
+                <option value="low">Low stock</option>
+                <option value="out">Out of stock</option>
+                <option value="nocost">No purchase cost</option>
+            </select>
+            <select class="select" style="min-width:140px" @bind="_salesFilter" @bind:event="onchange">
+                <option value="">All sales</option>
+                <option value="sold">Sold only</option>
+                <option value="notsold">Not sold yet</option>
+                <option value="missing">Cost missing on sales</option>
+            </select>
+            <select class="select" style="min-width:130px" @bind="_statusFilter" @bind:event="onchange">
+                <option value="">All status</option>
+                <option value="active">Active</option>
+                <option value="hidden">Hidden</option>
+            </select>
+            <select class="select" style="min-width:165px" @bind="_sort" @bind:event="onchange">
+                <option value="name">Name A–Z</option>
+                <option value="sold-desc">Highest sold revenue</option>
+                <option value="profit-desc">Highest profit</option>
+                <option value="profit-asc">Lowest profit</option>
+                <option value="stock-desc">Highest stock</option>
+            </select>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="table-empty"><div class="e-ico">◌</div>Loading profit details…</div>
+    }
+    else if (_filtered.Count == 0)
+    {
+        <div class="table-empty">
+            <div class="e-ico">▤</div>
+            <strong>No products found</strong>
+            <p class="small">Try a different search or filter, or add a new product.</p>
+            <a class="btn btn-sm" href="/admin/products/new" style="margin-top:12px">New product</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Buy price</th>
+                        <th>Sell price</th>
+                        <th>Purchased</th>
+                        <th>Sold</th>
+                        <th>Cost of sold</th>
+                        <th>Profit</th>
+                        <th>In stock</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _filtered)
+                    {
+                        <tr>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:11px">
+                                    <img class="table-thumb" src="@p.ImageUrl" alt="@p.Name" />
+                                    <div>
+                                        <div class="cell-main">@p.Name</div>
+                                        <div class="cell-sub">
+                                            @p.Brand@(string.IsNullOrWhiteSpace(p.Fabric) ? "" : $" · {p.Fabric}")
+                                            @(p.IsFeatured ? " · Featured" : "")
+                                        </div>
+                                        <div class="cell-sub">@p.Category</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="amount-strong">@p.BuyPriceLabel</div>
+                                <div class="cell-sub">Weighted avg. purchase cost</div>
+                            </td>
+                            <td>
+                                <div class="amount-strong">@p.SellPriceLabel</div>
+                                @if (p.DiscountPrice is > 0 && p.DiscountPrice < p.BasePrice)
+                                {
+                                    <div class="cell-sub"><s>৳@p.BasePrice.ToString("N0")</s> MRP</div>
+                                }
+                                else
+                                {
+                                    <div class="cell-sub">Base ৳@p.BasePrice.ToString("N0")</div>
+                                }
+                            </td>
+                            <td>
+                                @if (p.HasPurchase)
+                                {
+                                    <div class="cell-main">@p.PurchasedQty.ToString("N0") units</div>
+                                    <div class="cell-sub">৳@p.PurchaseAmount.ToString("N0") buy total</div>
+                                }
+                                else
+                                {
+                                    <div class="cell-sub">No purchases yet</div>
+                                }
+                            </td>
+                            <td>
+                                @if (p.SoldQty > 0)
+                                {
+                                    <div class="cell-main">@p.SoldQty.ToString("N0") units</div>
+                                    <div class="cell-sub">৳@p.SoldRevenue.ToString("N0") revenue</div>
+                                }
+                                else
+                                {
+                                    <div class="cell-sub">Not sold yet</div>
+                                }
+                            </td>
+                            <td>
+                                @if (p.HasCostedSales)
+                                {
+                                    <div class="amount-strong">৳@p.SoldCost.ToString("N0")</div>
+                                    <div class="cell-sub">for sold units</div>
+                                }
+                                else
+                                {
+                                    <div class="cell-sub">—</div>
+                                }
+                            </td>
+                            <td>
+                                @if (p.HasCostedSales)
+                                {
+                                    <div class="amount-strong" style="color:@ProfitColor(p.RealizedProfit)">৳@p.RealizedProfit.ToString("N0")</div>
+                                    @if (p.RealizedMarginPercent is not null)
+                                    {
+                                        <div class="cell-sub">@p.RealizedMarginPercent.Value.ToString("N1")% margin</div>
+                                    }
+                                    @if (p.UncostedSoldQty > 0)
+                                    {
+                                        <div class="cell-sub" style="color:var(--warning)">@p.UncostedSoldQty units missing cost</div>
+                                    }
+                                }
+                                else if (p.UncostedSoldQty > 0)
+                                {
+                                    <div class="cell-sub" style="color:var(--warning)">Cost missing on sold units</div>
+                                }
+                                else
+                                {
+                                    <div class="cell-sub">—</div>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @StockBadge(p)">@p.TotalStock</span>
+                                <div class="cell-sub">Value ৳@p.StockValue.ToString("N0")</div>
+                                @if (p.LowStockCount > 0)
+                                {
+                                    <div class="cell-sub" style="color:var(--warning)">@p.LowStockCount low</div>
+                                }
+                                @if (p.OutOfStockCount > 0)
+                                {
+                                    <div class="cell-sub" style="color:var(--danger)">@p.OutOfStockCount out</div>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @(p.IsActive ? "badge-delivered" : "badge-cancelled")">@(p.IsActive ? "Active" : "Hidden")</span>
+                                <div class="cell-sub" style="margin-top:4px">@p.StockState</div>
+                            </td>
+                            <td>
+                                <div class="row-actions">
+                                    <button class="btn btn-outline btn-sm" @onclick="() => Toggle(p.ProductId)">@(_expanded.Contains(p.ProductId) ? "Hide" : "Details")</button>
+                                    <a class="btn btn-ghost btn-sm" href="@($"/admin/products/{p.ProductId}/edit")">Edit</a>
+                                </div>
+                            </td>
+                        </tr>
+
+                        @if (_expanded.Contains(p.ProductId))
+                        {
+                            <tr>
+                                <td colspan="10" style="background:var(--surface-2);padding:0">
+                                    <div style="padding:18px 22px 22px">
+                                        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+                                            <div>
+                                                <span class="eyebrow">Size &amp; colour profit breakdown</span>
+                                                <h3 style="font-size:1.15rem;margin-top:2px">@p.Name</h3>
+                                            </div>
+                                            <div class="cell-sub">
+                                                Bought ৳@p.PurchaseAmount.ToString("N0") (@p.PurchasedQty units) ·
+                                                Sold ৳@p.SoldRevenue.ToString("N0") (@p.SoldQty units) ·
+                                                Profit <strong style="color:@ProfitColor(p.RealizedProfit)">৳@p.RealizedProfit.ToString("N0")</strong>
+                                            </div>
+                                        </div>
+
+                                        @if (p.Variants.Count == 0)
+                                        {
+                                            <p class="muted small">No variants yet. Add a variant or buy stock to see cost, sales and profit.</p>
+                                        }
+                                        else
+                                        {
+                                            <div class="table-scroll">
+                                                <table class="data-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>SKU</th>
+                                                            <th>Colour · Size</th>
+                                                            <th>Buy price</th>
+                                                            <th>Sell price</th>
+                                                            <th>Purchased</th>
+                                                            <th>Sold</th>
+                                                            <th>Cost of sold</th>
+                                                            <th>Profit</th>
+                                                            <th>In stock</th>
+                                                            <th>Last purchased</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var v in p.Variants)
+                                                        {
+                                                            <tr>
+                                                                <td class="cell-sub">@v.Sku</td>
+                                                                <td>
+                                                                    <span class="badge">@v.Color</span>
+                                                                    <strong style="margin-left:4px">@v.Size</strong>
+                                                                    @if (!v.IsActive)
+                                                                    {
+                                                                        <span class="badge badge-cancelled" style="margin-left:4px">Inactive</span>
+                                                                    }
+                                                                </td>
+                                                                <td>
+                                                                    @if (v.PurchasedQty > 0)
+                                                                    {
+                                                                        <span class="amount-strong">৳@v.AverageCost.ToString("N0")</span>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="cell-sub">—</span>
+                                                                    }
+                                                                </td>
+                                                                <td class="amount-strong">৳@v.SellPrice.ToString("N0")</td>
+                                                                <td>
+                                                                    @if (v.PurchasedQty > 0)
+                                                                    {
+                                                                        <div>@v.PurchasedQty units</div>
+                                                                        <div class="cell-sub">৳@v.PurchaseAmount.ToString("N0")</div>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="cell-sub">—</span>
+                                                                    }
+                                                                </td>
+                                                                <td>
+                                                                    @if (v.SoldQty > 0)
+                                                                    {
+                                                                        <div>@v.SoldQty units</div>
+                                                                        <div class="cell-sub">৳@v.SoldRevenue.ToString("N0")</div>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="cell-sub">—</span>
+                                                                    }
+                                                                </td>
+                                                                <td>
+                                                                    @if (v.SoldQty > 0 && v.AverageCost > 0)
+                                                                    {
+                                                                        <span>৳@v.SoldCost.ToString("N0")</span>
+                                                                    }
+                                                                    else if (v.SoldQty > 0)
+                                                                    {
+                                                                        <span class="cell-sub" style="color:var(--warning)">Cost missing</span>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="cell-sub">—</span>
+                                                                    }
+                                                                </td>
+                                                                <td>
+                                                                    @if (v.SoldQty > 0 && v.AverageCost > 0)
+                                                                    {
+                                                                        <span style="color:@ProfitColor(v.SoldProfit)">৳@v.SoldProfit.ToString("N0")</span>
+                                                                        @if (v.SoldRevenue > 0)
+                                                                        {
+                                                                            <div class="cell-sub">@((v.SoldProfit / v.SoldRevenue * 100m).ToString("N1"))%</div>
+                                                                        }
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="cell-sub">—</span>
+                                                                    }
+                                                                </td>
+                                                                <td>
+                                                                    <span class="badge @(v.OutOfStock ? "badge-cancelled" : v.LowStock ? "badge-partial" : "badge-delivered")">@v.Stock</span>
+                                                                    @if (v.Stock > 0 && v.AverageCost > 0)
+                                                                    {
+                                                                        <div class="cell-sub">৳@v.StockValue.ToString("N0")</div>
+                                                                    }
+                                                                </td>
+                                                                <td class="cell-sub">@(v.LastPurchasedAt is null ? "—" : v.LastPurchasedAt.Value.ToLocalTime().ToString("dd MMM yyyy"))</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ProductStockRow> _products = new();
+    private List<Category> _categories = new();
+    private readonly HashSet<int> _expanded = new();
+    private bool _loading = true;
+
+    private string _search = "";
+    private string _category = "";
+    private string _stockFilter = "";
+    private string _salesFilter = "";
+    private string _statusFilter = "";
+    private string _sort = "name";
+
+    private List<Category> _topCategories => _categories
+        .Where(c => c.ParentCategoryId is null)
+        .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
+        .ToList();
+
+    private List<ProductStockRow> _filtered
+    {
+        get
+        {
+            IEnumerable<ProductStockRow> query = _products;
+
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                var term = _search.Trim();
+                query = query.Where(p =>
+                    p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Brand.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Fabric.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || p.Variants.Any(v =>
+                        v.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || v.Color.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || v.Size.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_category))
+            {
+                query = query.Where(p =>
+                    p.CategoryId?.ToString() == _category
+                    || p.ParentCategoryId?.ToString() == _category);
+            }
+
+            query = _stockFilter switch
+            {
+                "in" => query.Where(p => p.TotalStock > 0),
+                "low" => query.Where(p => p.LowStockCount > 0),
+                "out" => query.Where(p => p.TotalStock <= 0),
+                "nocost" => query.Where(p => !p.HasPurchase || !p.HasCost),
+                _ => query
+            };
+
+            query = _salesFilter switch
+            {
+                "sold" => query.Where(p => p.SoldQty > 0),
+                "notsold" => query.Where(p => p.SoldQty <= 0),
+                "missing" => query.Where(p => p.UncostedSoldQty > 0),
+                _ => query
+            };
+
+            query = _statusFilter switch
+            {
+                "active" => query.Where(p => p.IsActive),
+                "hidden" => query.Where(p => !p.IsActive),
+                _ => query
+            };
+
+            query = _sort switch
+            {
+                "sold-desc" => query.OrderByDescending(p => p.SoldRevenue).ThenBy(p => p.Name),
+                "profit-desc" => query.OrderByDescending(p => p.RealizedProfit).ThenBy(p => p.Name),
+                "profit-asc" => query.OrderBy(p => p.RealizedProfit).ThenBy(p => p.Name),
+                "stock-desc" => query.OrderByDescending(p => p.TotalStock).ThenBy(p => p.Name),
+                _ => query.OrderBy(p => p.Name)
+            };
+
+            return query.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _categories = await Categories.GetAllAsync();
+            _products = await Products.GetStockReportAsync();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Toggle(int productId)
+    {
+        if (!_expanded.Add(productId))
+        {
+            _expanded.Remove(productId);
+        }
+    }
+
+    private static string StockBadge(ProductStockRow p) =>
+        p.TotalStock <= 0 ? "badge-cancelled" : p.LowStockCount > 0 ? "badge-partial" : "badge-delivered";
+
+    private static string ProfitColor(decimal profit) =>
+        profit < 0 ? "var(--danger)" : profit > 0 ? "var(--success)" : "var(--ink)";
+}

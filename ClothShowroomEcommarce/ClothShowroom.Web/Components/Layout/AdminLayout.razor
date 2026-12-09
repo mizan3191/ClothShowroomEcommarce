@@ -58,12 +58,16 @@
                 }
             }
 
-            @if (Can(StaffPages.Products) || Can(StaffPages.Categories))
+            @if (Can(StaffPages.Products) || Can(StaffPages.ProductStock) || Can(StaffPages.Categories))
             {
                 <span class="nav-label">Catalog</span>
                 @if (Can(StaffPages.Products))
                 {
                     <NavLink href="/admin/products"><span class="n-ico">▤</span> Products</NavLink>
+                }
+                @if (Can(StaffPages.ProductStock) || Can(StaffPages.Products))
+                {
+                    <NavLink href="/admin/product-stock"><span class="n-ico">৳</span> Stock &amp; Profit</NavLink>
                 }
                 @if (Can(StaffPages.Categories))
                 {

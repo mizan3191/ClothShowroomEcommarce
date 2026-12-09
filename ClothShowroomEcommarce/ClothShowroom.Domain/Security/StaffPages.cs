@@ -17,6 +17,7 @@ public static class StaffPages
     public const string Chat = "chat";
     public const string Insights = "insights";
     public const string Products = "products";
+    public const string ProductStock = "product-stock";
     public const string Categories = "categories";
     public const string Suppliers = "suppliers";
     public const string Purchases = "purchases";
@@ -38,6 +39,7 @@ public static class StaffPages
         new PageDef(Chat, "Live Chat", "Answer storefront visitors in real time.", "Engage", "/admin/chat"),
         new PageDef(Insights, "Customer Insights", "Search demand, abandoned carts and customer areas.", "Engage", "/admin/insights"),
         new PageDef(Products, "Products", "Catalog, variants and stock levels.", "Catalog", "/admin/products"),
+        new PageDef(ProductStock, "Stock & Profit", "Buy price, sell price, sold revenue and realised profit for every product.", "Catalog", "/admin/product-stock"),
         new PageDef(Categories, "Categories", "Collections and subcategories.", "Catalog", "/admin/categories"),
         new PageDef(Suppliers, "Suppliers", "Supplier directory and purchase totals.", "Inventory", "/admin/suppliers"),
         new PageDef(Purchases, "Purchases", "Buy stock from suppliers and view purchase history.", "Inventory", "/admin/purchases"),
@@ -58,7 +60,7 @@ public static class StaffPages
     {
         "Manager" => new[]
         {
-            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, Products, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
+            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, Products, ProductStock, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
         },
         "Cashier" => new[] { Dashboard, CounterOrders, Pos, Chat },
         _ => Array.Empty<string>()
@@ -119,6 +121,7 @@ public static class StaffPages
         p = p.ToLowerInvariant();
 
         if (p is "/admin" or "/admin/") return new[] { Dashboard };
+        if (p.StartsWith("/admin/product-stock")) return new[] { ProductStock, Products };
         if (p.StartsWith("/admin/products")) return new[] { Products };
         if (p is "/admin/orders" or "/admin/online-orders") return new[] { OnlineOrders };
         if (p is "/admin/counter-orders") return new[] { CounterOrders };
