@@ -18,6 +18,8 @@ public static class DataDependencyInjection
         services.AddScoped<IOrderManager, OrderManager>();
         services.AddScoped<IDashboardManager, DashboardManager>();
         services.AddScoped<IAnalyticsManager, AnalyticsManager>();
+        services.AddScoped<ISupplierManager, SupplierManager>();
+        services.AddScoped<IPurchaseManager, PurchaseManager>();
         return services;
     }
 }

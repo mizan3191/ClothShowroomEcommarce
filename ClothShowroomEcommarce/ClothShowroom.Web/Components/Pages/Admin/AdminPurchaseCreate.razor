@@ -1,0 +1,511 @@
+@page "/admin/purchases/new"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@using System.Security.Claims
+@inject ISupplierManager Suppliers
+@inject IProductManager Products
+@inject IPurchaseManager Purchases
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>New Purchase — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <div class="breadcrumb" style="margin-bottom:10px">
+            <a href="/admin">Dashboard</a><span>/</span>
+            <a href="/admin/purchases">Purchases</a><span>/</span>
+            <span>New</span>
+        </div>
+        <h1 style="font-size:2.2rem">New supplier purchase</h1>
+        <p class="muted">Select supplier and add items by Size &amp; Colour. Stock increases automatically when saved.</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/admin/purchases">Back to purchases</a>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="pos-grid" style="align-items:start">
+    <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="panel">
+            <div class="panel-head">
+                <h3>1. Supplier &amp; bill info</h3>
+                <button type="button" class="btn btn-outline btn-sm" @onclick="() => _showQuickSupplier = !_showQuickSupplier">
+                    @(_showQuickSupplier ? "Close" : "+ Quick supplier")
+                </button>
+            </div>
+            <div class="panel-body">
+                @if (_showQuickSupplier)
+                {
+                    <div style="padding:14px;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:16px;background:var(--bg-soft)">
+                        <div class="field-row">
+                            <div class="field"><label>Supplier name *</label><input class="input" @bind="_newSupplier.Name" placeholder="e.g. Karim Garments" /></div>
+                            <div class="field"><label>Company</label><input class="input" @bind="_newSupplier.CompanyName" placeholder="Optional" /></div>
+                        </div>
+                        <div class="field-row">
+                            <div class="field"><label>Phone</label><input class="input" @bind="_newSupplier.Phone" placeholder="01XXXXXXXXX" /></div>
+                            <div class="field"><label>Address</label><input class="input" @bind="_newSupplier.Address" placeholder="City / Market" /></div>
+                        </div>
+                        <button type="button" class="btn btn-sm" @onclick="CreateQuickSupplier">Save &amp; select supplier</button>
+                    </div>
+                }
+
+                <div class="field-row">
+                    <div class="field">
+                        <label>Supplier *</label>
+                        <select class="select" @bind="_supplierId">
+                            <option value="0">-- Select supplier --</option>
+                            @foreach (var s in _suppliers)
+                            {
+                                <option value="@s.Id">@s.Name@(string.IsNullOrWhiteSpace(s.CompanyName) ? "" : $" ({s.CompanyName})")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Purchase date</label>
+                        <input class="input" type="date" @bind="_purchaseDate" />
+                    </div>
+                </div>
+                <div class="field-row">
+                    <div class="field">
+                        <label>Supplier bill / challan #</label>
+                        <input class="input" @bind="_invoiceNumber" placeholder="Optional invoice number" />
+                    </div>
+                    <div class="field">
+                        <label>Note</label>
+                        <input class="input" @bind="_note" placeholder="Optional purchase note" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h3>2. Add products (Size &amp; Colour wise)</h3>
+                <span class="badge">@_lines.Count line(s)</span>
+            </div>
+            <div class="panel-body">
+                <div class="field-row">
+                    <div class="field">
+                        <label>Filter products</label>
+                        <input class="input" @bind="_productSearch" @bind:event="oninput" placeholder="Search product name or brand…" />
+                    </div>
+                    <div class="field">
+                        <label>Select product *</label>
+                        <select class="select" value="@_selectedProductId" @onchange="OnProductChanged">
+                            <option value="0">-- Select product --</option>
+                            @foreach (var p in FilteredProducts)
+                            {
+                                <option value="@p.Id">@p.Name (Stock: @p.TotalStock)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @if (SelectedProduct is not null)
+                {
+                    <div style="padding:14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg-soft);margin-bottom:16px">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                            <strong style="font-size:.95rem">@SelectedProduct.Name — Select existing variant or enter new Size &amp; Colour</strong>
+                            <span class="small muted">Base sell price: ৳@SelectedProduct.EffectivePrice.ToString("N0")</span>
+                        </div>
+
+                        @if (SelectedProduct.Variants.Count > 0)
+                        {
+                            <div class="small muted" style="margin-bottom:6px">Existing Size &amp; Colour variants (click to fill):</div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+                                @foreach (var v in SelectedProduct.Variants.OrderBy(x => x.Color).ThenBy(x => x.Size))
+                                {
+                                    <button type="button"
+                                            class="chip @(_selectedVariantId == v.Id ? "active" : "")"
+                                            @onclick="() => SelectVariant(v)">
+                                        @v.Color · @v.Size <span class="muted" style="margin-left:4px">(@v.StockQuantity)</span>
+                                    </button>
+                                }
+                                <button type="button"
+                                        class="chip @(_selectedVariantId == 0 ? "active" : "")"
+                                        @onclick="SwitchToNewVariant">
+                                    + New Size / Colour
+                                </button>
+                            </div>
+                        }
+
+                        <div class="form-grid-3">
+                            <div class="field">
+                                <label>Colour *</label>
+                                <input class="input" @bind="_lineColor" placeholder="e.g. Red, Navy, Black" disabled="@(_selectedVariantId > 0)" />
+                            </div>
+                            <div class="field">
+                                <label>Size *</label>
+                                <input class="input" @bind="_lineSize" placeholder="e.g. M, L, XL, Free" disabled="@(_selectedVariantId > 0)" />
+                            </div>
+                            <div class="field">
+                                <label>Selling price (৳)</label>
+                                <input class="input" type="number" min="0" step="1" @bind="_lineSellingPrice" disabled="@(_selectedVariantId > 0)" />
+                            </div>
+                        </div>
+
+                        <div class="form-grid-3">
+                            <div class="field">
+                                <label>Buy Quantity *</label>
+                                <input class="input" type="number" min="1" step="1" @bind="_lineQty" />
+                            </div>
+                            <div class="field">
+                                <label>Unit Buying Cost (৳) *</label>
+                                <input class="input" type="number" min="0" step="1" @bind="_lineUnitCost" />
+                            </div>
+                            <div class="field" style="display:flex;align-items:flex-end">
+                                <button type="button" class="btn btn-block" @onclick="AddLine">+ Add to purchase</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                @if (_lines.Count == 0)
+                {
+                    <div class="table-empty" style="padding:26px 12px">
+                        <div class="e-ico">◫</div>
+                        No purchase items added yet. Select a product, choose Size &amp; Colour, and click Add.
+                    </div>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Colour</th>
+                                    <th>Size</th>
+                                    <th>Qty</th>
+                                    <th>Unit cost</th>
+                                    <th class="text-right">Line total</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in _lines.ToList())
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="cell-main">@line.ProductName</div>
+                                            <div class="cell-sub">@(line.VariantId > 0 ? $"Restock · {line.Sku}" : "New variant will be created")</div>
+                                        </td>
+                                        <td><span class="badge">@line.Color</span></td>
+                                        <td><strong>@line.Size</strong></td>
+                                        <td><input class="input" style="width:76px" type="number" min="1" @bind="line.Quantity" /></td>
+                                        <td><input class="input" style="width:96px" type="number" min="0" step="1" @bind="line.UnitCost" /></td>
+                                        <td class="text-right amount-strong">৳@line.LineTotal.ToString("N0")</td>
+                                        <td><button type="button" class="btn btn-ghost btn-sm" @onclick="() => _lines.Remove(line)">Remove</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="panel pos-cart">
+        <div class="panel-head">
+            <h3>3. Summary &amp; payment</h3>
+            <span class="badge">@_lines.Sum(l => l.Quantity) unit(s)</span>
+        </div>
+        <div class="panel-body">
+            <div class="field-row">
+                <div class="field">
+                    <label>Discount (৳)</label>
+                    <input class="input" type="number" min="0" step="1" @bind="_discount" />
+                </div>
+                <div class="field">
+                    <label>Transport / Other cost (৳)</label>
+                    <input class="input" type="number" min="0" step="1" @bind="_otherCost" />
+                </div>
+            </div>
+
+            <div class="summary-row"><span>Items subtotal</span><span>৳@Subtotal.ToString("N0")</span></div>
+            <div class="summary-row"><span>Other cost</span><span>+ ৳@_otherCost.ToString("N0")</span></div>
+            <div class="summary-row"><span>Discount</span><span>− ৳@_discount.ToString("N0")</span></div>
+            <div class="pos-total"><span>Total payable</span><span>৳@Total.ToString("N0")</span></div>
+
+            <div class="divider"></div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label>Payment method</label>
+                    <select class="select" @bind="_paymentMethod">
+                        @foreach (var m in Enum.GetValues<PaymentMethod>())
+                        {
+                            <option value="@m">@m</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Paid now (৳)</label>
+                    <div style="display:flex;gap:6px">
+                        <input class="input" type="number" min="0" step="1" @bind="_paidAmount" />
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="() => _paidAmount = Total">Full</button>
+                    </div>
+                </div>
+            </div>
+            <div class="field">
+                <label>Payment reference</label>
+                <input class="input" @bind="_paymentReference" placeholder="Txn / receipt / cheque #" />
+            </div>
+
+            <div class="summary-row" style="margin-bottom:14px">
+                <span>Remaining due</span>
+                <strong>৳@Math.Max(0, Total - _paidAmount).ToString("N0")</strong>
+            </div>
+
+            <button class="btn btn-block" @onclick="SavePurchase" disabled="@(_busy || _lines.Count == 0)">
+                @(_busy ? "Saving purchase…" : "Save purchase & add stock")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Supplier> _suppliers = new();
+    private List<Product> _products = new();
+
+    private int _supplierId;
+    private DateTime _purchaseDate = DateTime.Today;
+    private string _invoiceNumber = "";
+    private string _note = "";
+
+    private string _productSearch = "";
+    private int _selectedProductId;
+    private int _selectedVariantId;
+    private string _lineColor = "";
+    private string _lineSize = "";
+    private decimal _lineSellingPrice;
+    private int _lineQty = 1;
+    private decimal _lineUnitCost;
+
+    private List<PurchaseLineVm> _lines = new();
+    private decimal _discount;
+    private decimal _otherCost;
+    private decimal _paidAmount;
+    private PaymentMethod _paymentMethod = PaymentMethod.Cash;
+    private string _paymentReference = "";
+
+    private bool _showQuickSupplier;
+    private Supplier _newSupplier = new() { IsActive = true };
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+
+    [SupplyParameterFromQuery(Name = "supplierId")]
+    public int? QuerySupplierId { get; set; }
+
+    private Product? SelectedProduct => _products.FirstOrDefault(p => p.Id == _selectedProductId);
+
+    private List<Product> FilteredProducts => string.IsNullOrWhiteSpace(_productSearch)
+        ? _products
+        : _products.Where(p =>
+            p.Name.Contains(_productSearch, StringComparison.OrdinalIgnoreCase) ||
+            p.Brand.Contains(_productSearch, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private decimal Subtotal => _lines.Sum(l => l.LineTotal);
+    private decimal Total => Math.Max(0, Subtotal + _otherCost - _discount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _suppliers = await Suppliers.GetAllAsync(activeOnly: true);
+        _products = await Products.GetAllAsync();
+        if (QuerySupplierId is > 0 && _suppliers.Any(s => s.Id == QuerySupplierId.Value))
+            _supplierId = QuerySupplierId.Value;
+    }
+
+    private async Task CreateQuickSupplier()
+    {
+        _message = null;
+        var (created, err) = await Suppliers.CreateAsync(_newSupplier);
+        if (created is null)
+        {
+            _error = true;
+            _message = err ?? "Could not create supplier.";
+            return;
+        }
+        _suppliers = await Suppliers.GetAllAsync(activeOnly: true);
+        _supplierId = created.Id;
+        _newSupplier = new Supplier { IsActive = true };
+        _showQuickSupplier = false;
+        _error = false;
+        _message = $"Supplier “{created.Name}” added and selected.";
+    }
+
+    private void OnProductChanged(ChangeEventArgs e)
+    {
+        _selectedProductId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        _selectedVariantId = 0;
+        _lineColor = "";
+        _lineSize = "";
+        _lineQty = 1;
+        _lineUnitCost = 0;
+
+        var p = SelectedProduct;
+        if (p is not null)
+        {
+            _lineSellingPrice = p.EffectivePrice;
+            var first = p.Variants.OrderBy(v => v.Color).ThenBy(v => v.Size).FirstOrDefault();
+            if (first is not null) SelectVariant(first);
+        }
+    }
+
+    private void SelectVariant(ProductVariant v)
+    {
+        _selectedVariantId = v.Id;
+        _lineColor = v.Color;
+        _lineSize = v.Size;
+        _lineSellingPrice = v.Price;
+    }
+
+    private void SwitchToNewVariant()
+    {
+        _selectedVariantId = 0;
+        _lineColor = "";
+        _lineSize = "";
+        _lineSellingPrice = SelectedProduct?.EffectivePrice ?? 0;
+    }
+
+    private void AddLine()
+    {
+        _message = null;
+        var p = SelectedProduct;
+        if (p is null)
+        {
+            _error = true;
+            _message = "Please select a product.";
+            return;
+        }
+
+        var color = _lineColor.Trim();
+        var size = _lineSize.Trim();
+        if (string.IsNullOrWhiteSpace(color) || string.IsNullOrWhiteSpace(size))
+        {
+            _error = true;
+            _message = "Please provide both Colour and Size.";
+            return;
+        }
+
+        if (_lineQty <= 0)
+        {
+            _error = true;
+            _message = "Quantity must be at least 1.";
+            return;
+        }
+
+        var existing = _lines.FirstOrDefault(l =>
+            l.ProductId == p.Id &&
+            ((_selectedVariantId > 0 && l.VariantId == _selectedVariantId) ||
+             (string.Equals(l.Color, color, StringComparison.OrdinalIgnoreCase) &&
+              string.Equals(l.Size, size, StringComparison.OrdinalIgnoreCase))));
+
+        if (existing is not null)
+        {
+            existing.Quantity += _lineQty;
+            if (_lineUnitCost > 0) existing.UnitCost = _lineUnitCost;
+        }
+        else
+        {
+            var variant = _selectedVariantId > 0 ? p.Variants.FirstOrDefault(v => v.Id == _selectedVariantId) : null;
+            _lines.Add(new PurchaseLineVm
+            {
+                ProductId = p.Id,
+                ProductName = p.Name,
+                VariantId = variant?.Id ?? 0,
+                Sku = variant?.Sku ?? "",
+                Color = color,
+                Size = size,
+                Quantity = _lineQty,
+                UnitCost = _lineUnitCost,
+                SellingPrice = _lineSellingPrice > 0 ? _lineSellingPrice : p.EffectivePrice
+            });
+        }
+
+        _error = false;
+        _lineQty = 1;
+    }
+
+    private async Task SavePurchase()
+    {
+        _message = null;
+        if (_supplierId <= 0)
+        {
+            _error = true;
+            _message = "Please select a supplier.";
+            return;
+        }
+        if (_lines.Count == 0)
+        {
+            _error = true;
+            _message = "Add at least one item to purchase.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            var by = auth.User.FindFirst(ClaimTypes.GivenName)?.Value ?? auth.User.Identity?.Name ?? "Staff";
+
+            var req = new CreatePurchaseRequest
+            {
+                SupplierId = _supplierId,
+                PurchaseDate = _purchaseDate == default ? DateTime.UtcNow : DateTime.SpecifyKind(_purchaseDate, DateTimeKind.Local).ToUniversalTime(),
+                InvoiceNumber = _invoiceNumber,
+                Discount = _discount,
+                OtherCost = _otherCost,
+                PaidAmount = _paidAmount,
+                PaymentMethod = _paymentMethod,
+                PaymentReference = _paymentReference,
+                Note = _note,
+                PurchasedBy = by,
+                Lines = _lines.Select(l => new PurchaseLineRequest
+                {
+                    ProductId = l.ProductId,
+                    VariantId = l.VariantId > 0 ? l.VariantId : null,
+                    Color = l.Color,
+                    Size = l.Size,
+                    Quantity = l.Quantity,
+                    UnitCost = l.UnitCost,
+                    SellingPrice = l.SellingPrice
+                }).ToList()
+            };
+
+            var (purchase, err) = await Purchases.CreateAsync(req);
+            if (purchase is null)
+            {
+                _error = true;
+                _message = err ?? "Purchase failed.";
+                return;
+            }
+
+            Nav.NavigateTo($"/admin/purchases/{purchase.Id}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class PurchaseLineVm
+    {
+        public int ProductId { get; set; }
+        public string ProductName { get; set; } = "";
+        public int VariantId { get; set; }
+        public string Sku { get; set; } = "";
+        public string Color { get; set; } = "";
+        public string Size { get; set; } = "";
+        public int Quantity { get; set; }
+        public decimal UnitCost { get; set; }
+        public decimal SellingPrice { get; set; }
+        public decimal LineTotal => Quantity * UnitCost;
+    }
+}

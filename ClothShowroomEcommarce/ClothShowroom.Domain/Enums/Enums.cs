@@ -38,3 +38,11 @@ public enum CartSnapshotStatus
     Converted,
     Cleared
 }
+
+public enum StockMovementType
+{
+    Purchase,
+    Sale,
+    OrderCancelled,
+    Adjustment
+}

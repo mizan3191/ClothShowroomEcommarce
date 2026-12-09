@@ -1,0 +1,215 @@
+@page "/admin/purchases/{Id:int}"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@using System.Security.Claims
+@inject IPurchaseManager Purchases
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Purchase — Clothique Staff</PageTitle>
+
+@if (_purchase is null)
+{
+    <div class="empty-state">
+        <div class="e-ico">◌</div>
+        <h3>Purchase not found</h3>
+        <p>It may have been removed.</p>
+        <a class="btn" href="/admin/purchases">Back to purchases</a>
+    </div>
+}
+else
+{
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap">
+        <div>
+            <div class="breadcrumb" style="margin-bottom:10px">
+                <a href="/admin">Dashboard</a><span>/</span>
+                <a href="/admin/purchases">Purchases</a><span>/</span>
+                <span>@_purchase.PurchaseNumber</span>
+            </div>
+            <h1 style="font-size:2.2rem">@_purchase.PurchaseNumber</h1>
+            <p class="muted">
+                @_purchase.PurchaseDate.ToLocalTime().ToString("dd MMMM yyyy")
+                @(string.IsNullOrWhiteSpace(_purchase.InvoiceNumber) ? "" : $" · Bill #{_purchase.InvoiceNumber}")
+                · By @_purchase.PurchasedBy
+            </p>
+        </div>
+        <div class="row-actions">
+            <a class="btn btn-outline btn-sm" href="/admin/purchases/new">+ New purchase</a>
+            <a class="btn btn-sm" href="/admin/purchases">All purchases</a>
+        </div>
+    </div>
+
+    @if (_message is not null)
+    {
+        <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+    }
+
+    <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat-card"><div class="s-label">Total cost</div><div class="s-value">৳@_purchase.TotalAmount.ToString("N0")</div><div class="s-meta">@_purchase.TotalQuantity units stocked</div></div>
+        <div class="stat-card"><div class="s-label">Paid</div><div class="s-value">৳@_purchase.PaidAmount.ToString("N0")</div><div class="s-meta">@_purchase.PaymentState</div></div>
+        <div class="stat-card accent"><div class="s-label">Due</div><div class="s-value">৳@_purchase.DueAmount.ToString("N0")</div><div class="s-meta">@_purchase.Payments.Count payment(s)</div></div>
+        <div class="stat-card gold"><div class="s-label">Line items</div><div class="s-value">@_purchase.Items.Count</div><div class="s-meta">Size &amp; colour breakdown</div></div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="panel">
+            <div class="panel-head"><h3>Purchased items (Size &amp; Colour)</h3><span class="badge">@_purchase.TotalQuantity pcs</span></div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>Product</th><th>Colour</th><th>Size</th><th>Qty</th><th>Unit cost</th><th class="text-right">Line total</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in _purchase.Items)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="cell-main">@item.ProductName</div>
+                                    <div class="cell-sub">@item.Sku</div>
+                                </td>
+                                <td><span class="badge">@item.Color</span></td>
+                                <td><strong>@item.Size</strong></td>
+                                <td>+@item.Quantity</td>
+                                <td>৳@item.UnitCost.ToString("N0")</td>
+                                <td class="text-right amount-strong">৳@item.LineTotal.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div style="padding:18px 20px;border-top:1px solid var(--line)">
+                <div class="summary-row"><span>Subtotal</span><span>৳@_purchase.Subtotal.ToString("N0")</span></div>
+                <div class="summary-row"><span>Other cost</span><span>+ ৳@_purchase.OtherCost.ToString("N0")</span></div>
+                <div class="summary-row"><span>Discount</span><span>− ৳@_purchase.Discount.ToString("N0")</span></div>
+                <div class="summary-row total"><span>Total</span><span>৳@_purchase.TotalAmount.ToString("N0")</span></div>
+            </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:18px">
+            <div class="panel">
+                <div class="panel-head"><h3>Supplier</h3></div>
+                <div class="panel-body">
+                    <div class="cell-main" style="font-size:1.05rem">@(_purchase.Supplier?.Name ?? "—")</div>
+                    @if (!string.IsNullOrWhiteSpace(_purchase.Supplier?.CompanyName))
+                    {
+                        <div class="cell-sub">@_purchase.Supplier!.CompanyName</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_purchase.Supplier?.Phone))
+                    {
+                        <div class="cell-sub">@_purchase.Supplier!.Phone</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_purchase.Supplier?.Address))
+                    {
+                        <div class="divider"></div>
+                        <div class="small muted">Address</div>
+                        <div style="font-size:.88rem">@_purchase.Supplier!.Address</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_purchase.Note))
+                    {
+                        <div class="divider"></div>
+                        <div class="small muted">Purchase note</div>
+                        <div style="font-size:.88rem">@_purchase.Note</div>
+                    }
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head"><h3>Supplier payments</h3><span class="badge badge-@_purchase.PaymentState.ToString().ToLower()">@_purchase.PaymentState</span></div>
+                <div class="panel-body">
+                    @if (_purchase.Payments.Count == 0)
+                    {
+                        <p class="muted small">No payments made to supplier yet.</p>
+                    }
+                    else
+                    {
+                        <div class="list-mini">
+                            @foreach (var p in _purchase.Payments.OrderByDescending(p => p.PaidAt))
+                            {
+                                <div class="row">
+                                    <div>
+                                        <div class="l">৳@p.Amount.ToString("N0") · @p.Method</div>
+                                        <div class="s">@p.PaidAt.ToLocalTime().ToString("dd MMM yy hh:mm tt") · @p.PaidBy@(string.IsNullOrWhiteSpace(p.Reference) ? "" : $" · {p.Reference}")</div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (_purchase.DueAmount > 0)
+                    {
+                        <div class="divider"></div>
+                        <div class="field">
+                            <label>Pay amount</label>
+                            <input class="input" type="number" step="1" min="1" @bind="_amount" />
+                        </div>
+                        <div class="field-row">
+                            <div class="field">
+                                <label>Method</label>
+                                <select class="select" @bind="_method">
+                                    @foreach (var m in Enum.GetValues<PaymentMethod>())
+                                    {
+                                        <option value="@m">@m</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Reference</label>
+                                <input class="input" @bind="_reference" placeholder="Txn / receipt #" />
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label>Note</label>
+                            <input class="input" @bind="_note" placeholder="Optional note" />
+                        </div>
+                        <button class="btn btn-block" @onclick="RecordPayment" disabled="@_busy">Record payment</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Purchase? _purchase;
+    private decimal _amount;
+    private PaymentMethod _method = PaymentMethod.Cash;
+    private string _reference = "";
+    private string _note = "";
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _purchase = await Purchases.GetAsync(Id);
+        if (_purchase is not null)
+            _amount = _purchase.DueAmount;
+    }
+
+    private async Task RecordPayment()
+    {
+        if (_purchase is null) return;
+        _busy = true;
+        _message = null;
+        try
+        {
+            var state = await AuthState.GetAuthenticationStateAsync();
+            var by = state.User.FindFirst(ClaimTypes.GivenName)?.Value ?? state.User.Identity?.Name ?? "Staff";
+
+            var (ok, err) = await Purchases.RecordPaymentAsync(_purchase.Id, _amount, _method, by, _reference, _note);
+            _error = !ok;
+            _message = ok ? "Supplier payment recorded." : err;
+            if (ok)
+            {
+                _reference = "";
+                _note = "";
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

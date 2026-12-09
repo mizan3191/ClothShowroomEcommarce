@@ -42,8 +42,8 @@
                             <img src="@p.ImageUrl" alt="@p.Name" />
                             <div class="pi-body">
                                 <span class="pi-name">@p.Name</span>
-                                <span class="pi-meta">@string.Join(" · ", p.Variants.Where(v => v.IsActive).Select(v => v.Size).Distinct().Take(4))</span>
-                                <span class="pi-price">৳@p.EffectivePrice.ToString("N0")</span>
+                                <span class="pi-meta">@string.Join(" · ", p.Variants.Where(v => v.IsActive).Select(v => v.Color).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().Take(4))</span>
+                                <span class="pi-price">৳@p.EffectivePrice.ToString("N0") · @p.TotalStock left</span>
                             </div>
                         </button>
                     }
@@ -138,12 +138,12 @@
                 </div>
             </div>
             <div style="display:flex;flex-direction:column;gap:8px">
-                @foreach (var v in _picking.Variants.Where(v => v.IsActive).OrderBy(v => v.Size))
+                @foreach (var v in _picking.Variants.Where(v => v.IsActive).OrderBy(v => v.Color).ThenBy(v => v.Size))
                 {
                     <button class="chip" style="display:flex;justify-content:space-between;width:100%"
                             disabled="@(v.StockQuantity <= 0)"
                             @onclick="() => PickVariant(v)">
-                        <span>@v.Size · @v.Color</span>
+                        <span>@v.Color · @v.Size</span>
                         <span>৳@v.Price.ToString("N0") · @v.StockQuantity left</span>
                     </button>
                 }
@@ -187,12 +187,11 @@
 
     private void OpenProduct(Product p)
     {
+        _picking = p;
         if (p.Variants.Count(v => v.IsActive && v.StockQuantity > 0) == 1)
         {
             PickVariant(p.Variants.First(v => v.IsActive && v.StockQuantity > 0));
-            return;
         }
-        _picking = p;
     }
 
     private void ClosePicker() => _picking = null;

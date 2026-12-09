@@ -213,13 +213,39 @@ public class ProductManager : IProductManager
             if (await _db.ProductVariants.AnyAsync(v => v.Sku == variant.Sku))
                 return (false, "SKU already exists.");
             _db.ProductVariants.Add(variant);
+            await _db.SaveChangesAsync();
+
+            if (variant.StockQuantity != 0)
+            {
+                var prodName = await _db.Products.Where(p => p.Id == variant.ProductId).Select(p => p.Name).FirstOrDefaultAsync() ?? "";
+                _db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = variant.ProductId,
+                    ProductVariantId = variant.Id,
+                    ProductName = prodName,
+                    Sku = variant.Sku,
+                    Size = variant.Size,
+                    Color = variant.Color,
+                    MovementType = Domain.Enums.StockMovementType.Adjustment,
+                    QuantityChange = variant.StockQuantity,
+                    StockAfter = variant.StockQuantity,
+                    UnitAmount = variant.Price,
+                    ReferenceNumber = "ADJ",
+                    PartyName = "Staff",
+                    Note = "New variant initial stock",
+                    PerformedBy = "Staff",
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync();
+            }
         }
         else
         {
-            var entity = await _db.ProductVariants.FindAsync(variant.Id);
+            var entity = await _db.ProductVariants.Include(v => v.Product).FirstOrDefaultAsync(v => v.Id == variant.Id);
             if (entity is null) return (false, "Variant not found.");
             if (await _db.ProductVariants.AnyAsync(v => v.Sku == variant.Sku && v.Id != variant.Id))
                 return (false, "SKU already exists.");
+            var delta = variant.StockQuantity - entity.StockQuantity;
             entity.Sku = variant.Sku;
             entity.Size = variant.Size;
             entity.Color = variant.Color;
@@ -227,9 +253,31 @@ public class ProductManager : IProductManager
             entity.StockQuantity = variant.StockQuantity;
             entity.LowStockThreshold = variant.LowStockThreshold;
             entity.IsActive = variant.IsActive;
+
+            if (delta != 0)
+            {
+                _db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = entity.ProductId,
+                    ProductVariantId = entity.Id,
+                    ProductName = entity.Product?.Name ?? "",
+                    Sku = entity.Sku,
+                    Size = entity.Size,
+                    Color = entity.Color,
+                    MovementType = Domain.Enums.StockMovementType.Adjustment,
+                    QuantityChange = delta,
+                    StockAfter = entity.StockQuantity,
+                    UnitAmount = entity.Price,
+                    ReferenceNumber = "ADJ",
+                    PartyName = "Staff",
+                    Note = "Manual stock adjustment",
+                    PerformedBy = "Staff",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            await _db.SaveChangesAsync();
         }
 
-        await _db.SaveChangesAsync();
         _catalog.Invalidate();
         return (true, null);
     }

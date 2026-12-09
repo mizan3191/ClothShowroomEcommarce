@@ -222,3 +222,43 @@ public class CustomerInsights
     public List<VisitorPointDto> VisitorPoints { get; set; } = new();
     public List<LocationOrderDto> RecentLocatedOrders { get; set; } = new();
 }
+
+// ── Supplier & Purchase / Stock tracking ────────────────────────────────────
+
+public class PurchaseLineRequest
+{
+    public int ProductId { get; set; }
+    public int? VariantId { get; set; }
+    public string Size { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal UnitCost { get; set; }
+    /// <summary>Optional selling price when creating a new Size/Color variant on the fly.</summary>
+    public decimal? SellingPrice { get; set; }
+}
+
+public class CreatePurchaseRequest
+{
+    public int SupplierId { get; set; }
+    public DateTime PurchaseDate { get; set; } = DateTime.UtcNow;
+    public string InvoiceNumber { get; set; } = "";
+    public decimal Discount { get; set; }
+    public decimal OtherCost { get; set; }
+    public decimal PaidAmount { get; set; }
+    public Domain.Enums.PaymentMethod PaymentMethod { get; set; } = Domain.Enums.PaymentMethod.Cash;
+    public string PaymentReference { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string PurchasedBy { get; set; } = "";
+    public List<PurchaseLineRequest> Lines { get; set; } = new();
+}
+
+public class SupplierSummaryDto
+{
+    public Domain.Entities.Supplier Supplier { get; set; } = new();
+    public int PurchaseCount { get; set; }
+    public int TotalUnits { get; set; }
+    public decimal TotalPurchased { get; set; }
+    public decimal TotalPaid { get; set; }
+    public decimal TotalDue => Math.Max(0, TotalPurchased - TotalPaid);
+    public DateTime? LastPurchaseDate { get; set; }
+}

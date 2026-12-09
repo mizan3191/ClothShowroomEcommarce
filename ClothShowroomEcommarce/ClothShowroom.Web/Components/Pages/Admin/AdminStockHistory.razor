@@ -1,0 +1,119 @@
+@page "/admin/stock-history"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IPurchaseManager Purchases
+
+<PageTitle>Stock History — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Inventory &amp; Supply</span>
+        <h1 style="font-size:2.3rem">Stock history</h1>
+        <p class="muted">Complete Size &amp; Colour stock-in (Purchase) and stock-out (Sale) ledger.</p>
+    </div>
+    <div class="row-actions">
+        <a class="btn btn-outline btn-sm" href="/admin/products">Products</a>
+        <a class="btn btn-sm" href="/admin/purchases/new">+ New purchase</a>
+    </div>
+</div>
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card"><div class="s-label">Purchased in</div><div class="s-value">+@_movements.Where(m => m.MovementType == StockMovementType.Purchase).Sum(m => m.QuantityChange)</div><div class="s-meta">@_movements.Count(m => m.MovementType == StockMovementType.Purchase) entries</div></div>
+    <div class="stat-card accent"><div class="s-label">Sold out</div><div class="s-value">@Math.Abs(_movements.Where(m => m.MovementType == StockMovementType.Sale).Sum(m => m.QuantityChange))</div><div class="s-meta">@_movements.Count(m => m.MovementType == StockMovementType.Sale) sales</div></div>
+    <div class="stat-card"><div class="s-label">Cancelled restock</div><div class="s-value">+@_movements.Where(m => m.MovementType == StockMovementType.OrderCancelled).Sum(m => m.QuantityChange)</div><div class="s-meta">Returned to stock</div></div>
+    <div class="stat-card gold"><div class="s-label">Adjustments</div><div class="s-value">@_movements.Count(m => m.MovementType == StockMovementType.Adjustment)</div><div class="s-meta">Manual edits</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Size &amp; Colour ledger</h2>
+        <div class="tools">
+            <select class="select" style="min-width:160px" @bind="_typeFilter">
+                <option value="">All movements</option>
+                @foreach (var t in Enum.GetValues<StockMovementType>())
+                {
+                    <option value="@t">@t</option>
+                }
+            </select>
+            <input class="input" style="min-width:240px" placeholder="Search product, colour, size, PO#/Order#…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (_filtered.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">⇄</div>No stock movements recorded yet.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Product</th>
+                        <th>Colour · Size</th>
+                        <th>Change</th>
+                        <th>Stock after</th>
+                        <th>Reference / Party</th>
+                        <th>By</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in _filtered)
+                    {
+                        <tr>
+                            <td class="cell-sub">@m.CreatedAt.ToLocalTime().ToString("dd MMM yyyy · hh:mm tt")</td>
+                            <td>
+                                <span class="badge @(m.MovementType == StockMovementType.Purchase || m.MovementType == StockMovementType.OrderCancelled ? "badge-delivered" : m.MovementType == StockMovementType.Sale ? "badge-partial" : "")">
+                                    @m.MovementType
+                                </span>
+                            </td>
+                            <td>
+                                <div class="cell-main">@m.ProductName</div>
+                                <div class="cell-sub">@m.Sku</div>
+                            </td>
+                            <td>
+                                <span class="badge">@m.Color</span>
+                                <strong style="margin-left:4px">@m.Size</strong>
+                            </td>
+                            <td>
+                                <strong style="color:@(m.QuantityChange >= 0 ? "var(--ok, #1a7f4b)" : "var(--danger, #b83232)")">
+                                    @(m.QuantityChange >= 0 ? $"+{m.QuantityChange}" : m.QuantityChange.ToString())
+                                </strong>
+                            </td>
+                            <td><span class="badge">@m.StockAfter</span></td>
+                            <td>
+                                <div class="cell-main">@m.ReferenceNumber</div>
+                                <div class="cell-sub">@m.PartyName@(string.IsNullOrWhiteSpace(m.Note) ? "" : $" · {m.Note}")</div>
+                            </td>
+                            <td class="cell-sub">@m.PerformedBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<StockMovement> _movements = new();
+    private string _typeFilter = "";
+    private string _search = "";
+
+    private List<StockMovement> _filtered => _movements.Where(m =>
+        (string.IsNullOrWhiteSpace(_typeFilter) || m.MovementType.ToString() == _typeFilter)
+        && (string.IsNullOrWhiteSpace(_search)
+            || m.ProductName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || m.Color.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || m.Size.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || m.Sku.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || m.ReferenceNumber.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || m.PartyName.Contains(_search, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _movements = await Purchases.GetStockMovementsAsync(take: 400);
+    }
+}

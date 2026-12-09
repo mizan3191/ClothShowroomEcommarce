@@ -23,6 +23,11 @@ public class AppDbContext : DbContext
     public DbSet<SearchLog> SearchLogs => Set<SearchLog>();
     public DbSet<CartSnapshot> CartSnapshots => Set<CartSnapshot>();
     public DbSet<CartSnapshotItem> CartSnapshotItems => Set<CartSnapshotItem>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+    public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -212,6 +217,78 @@ public class AppDbContext : DbContext
             e.Property(x => x.ImageUrl).HasMaxLength(500);
             e.Property(x => x.UnitPrice).HasPrecision(18, 2);
             e.HasIndex(x => x.CartSnapshotId);
+            e.HasIndex(x => x.ProductVariantId);
+        });
+
+        modelBuilder.Entity<Supplier>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CompanyName).HasMaxLength(200);
+            e.Property(x => x.Phone).HasMaxLength(40);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.Address).HasMaxLength(500);
+            e.Property(x => x.Notes).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<Purchase>(e =>
+        {
+            e.Property(x => x.PurchaseNumber).HasMaxLength(40).IsRequired();
+            e.Property(x => x.InvoiceNumber).HasMaxLength(80);
+            e.Property(x => x.Subtotal).HasPrecision(18, 2);
+            e.Property(x => x.Discount).HasPrecision(18, 2);
+            e.Property(x => x.OtherCost).HasPrecision(18, 2);
+            e.Property(x => x.TotalAmount).HasPrecision(18, 2);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.PurchasedBy).HasMaxLength(120);
+            e.HasIndex(x => x.PurchaseNumber).IsUnique();
+            e.HasIndex(x => x.PurchaseDate);
+            e.HasOne(x => x.Supplier).WithMany(s => s.Purchases)
+                .HasForeignKey(x => x.SupplierId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseItem>(e =>
+        {
+            e.Property(x => x.ProductName).HasMaxLength(200);
+            e.Property(x => x.Sku).HasMaxLength(80);
+            e.Property(x => x.Size).HasMaxLength(40);
+            e.Property(x => x.Color).HasMaxLength(40);
+            e.Property(x => x.UnitCost).HasPrecision(18, 2);
+            e.HasOne(x => x.Purchase).WithMany(p => p.Items)
+                .HasForeignKey(x => x.PurchaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Product).WithMany()
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ProductVariant).WithMany()
+                .HasForeignKey(x => x.ProductVariantId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierPayment>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.PaidBy).HasMaxLength(120);
+            e.Property(x => x.Reference).HasMaxLength(120);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasOne<Purchase>().WithMany(p => p.Payments)
+                .HasForeignKey(x => x.PurchaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StockMovement>(e =>
+        {
+            e.Property(x => x.ProductName).HasMaxLength(200);
+            e.Property(x => x.Sku).HasMaxLength(80);
+            e.Property(x => x.Size).HasMaxLength(40);
+            e.Property(x => x.Color).HasMaxLength(40);
+            e.Property(x => x.UnitAmount).HasPrecision(18, 2);
+            e.Property(x => x.ReferenceNumber).HasMaxLength(60);
+            e.Property(x => x.PartyName).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.PerformedBy).HasMaxLength(120);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.ProductId);
             e.HasIndex(x => x.ProductVariantId);
         });
     }

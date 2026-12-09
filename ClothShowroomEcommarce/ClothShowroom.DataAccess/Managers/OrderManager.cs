@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
+using ClothShowroom.DataAccess.Search;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Domain.Enums;
 
@@ -9,7 +10,13 @@ namespace ClothShowroom.DataAccess.Managers;
 public class OrderManager : IOrderManager
 {
     private readonly AppDbContext _db;
-    public OrderManager(AppDbContext db) => _db = db;
+    private readonly ProductCatalogCache _catalog;
+
+    public OrderManager(AppDbContext db, ProductCatalogCache catalog)
+    {
+        _db = db;
+        _catalog = catalog;
+    }
 
     public async Task<(Order? Order, string? Error)> PlaceAsync(PlaceOrderRequest request)
     {
@@ -53,6 +60,7 @@ public class OrderManager : IOrderManager
             };
 
             decimal subtotal = 0;
+            var movements = new List<StockMovement>();
             foreach (var line in request.Lines)
             {
                 var v = variants[line.VariantId];
@@ -63,6 +71,11 @@ public class OrderManager : IOrderManager
                     .Where(x => x.Id == v.Id && x.StockQuantity >= line.Quantity)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.StockQuantity, x => x.StockQuantity - line.Quantity));
                 if (updated != 1) return (null, "Stock changed. Please review your cart.");
+
+                var stockAfter = await _db.ProductVariants
+                    .Where(x => x.Id == v.Id)
+                    .Select(x => x.StockQuantity)
+                    .FirstAsync();
 
                 var item = new OrderItem
                 {
@@ -76,14 +89,35 @@ public class OrderManager : IOrderManager
                 };
                 order.Items.Add(item);
                 subtotal += item.LineTotal;
+
+                movements.Add(new StockMovement
+                {
+                    ProductId = v.ProductId,
+                    ProductVariantId = v.Id,
+                    ProductName = v.Product?.Name ?? "",
+                    Sku = v.Sku,
+                    Size = v.Size,
+                    Color = v.Color,
+                    MovementType = StockMovementType.Sale,
+                    QuantityChange = -line.Quantity,
+                    StockAfter = stockAfter,
+                    UnitAmount = v.Price,
+                    ReferenceNumber = order.OrderNumber,
+                    PartyName = order.ContactName,
+                    Note = $"{order.Channel} sale",
+                    PerformedBy = string.IsNullOrWhiteSpace(order.HandledBy) ? "Customer" : order.HandledBy,
+                    CreatedAt = DateTime.UtcNow
+                });
             }
 
             order.Subtotal = subtotal;
             order.TotalAmount = Math.Max(0, subtotal + order.DeliveryCharge - order.Discount);
 
             _db.Orders.Add(order);
+            _db.StockMovements.AddRange(movements);
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
+            _catalog.Invalidate();
             return (order, null);
         }
         catch (DbUpdateException)
@@ -151,11 +185,94 @@ public class OrderManager : IOrderManager
 
     public async Task<(bool Ok, string? Error)> UpdateStatusAsync(int orderId, OrderStatus status)
     {
-        var order = await _db.Orders.FindAsync(orderId);
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        var order = await _db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null) return (false, "Order not found.");
+
+        if (order.Status == status) return (true, null);
+
+        var stockChanged = false;
+        var cancelling = order.Status != OrderStatus.Cancelled && status == OrderStatus.Cancelled;
+        var reopening = order.Status == OrderStatus.Cancelled && status != OrderStatus.Cancelled;
+
+        if (cancelling || reopening)
+        {
+            var variantIds = order.Items.Select(i => i.ProductVariantId).Distinct().ToList();
+            var variants = await _db.ProductVariants
+                .Where(v => variantIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id);
+
+            foreach (var item in order.Items)
+            {
+                if (!variants.TryGetValue(item.ProductVariantId, out var v)) continue;
+
+                if (cancelling)
+                {
+                    await _db.ProductVariants
+                        .Where(x => x.Id == v.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.StockQuantity, x => x.StockQuantity + item.Quantity));
+
+                    var stockAfter = await _db.ProductVariants.Where(x => x.Id == v.Id).Select(x => x.StockQuantity).FirstAsync();
+                    _db.StockMovements.Add(new StockMovement
+                    {
+                        ProductId = v.ProductId,
+                        ProductVariantId = v.Id,
+                        ProductName = item.ProductName,
+                        Sku = v.Sku,
+                        Size = v.Size,
+                        Color = v.Color,
+                        MovementType = StockMovementType.OrderCancelled,
+                        QuantityChange = item.Quantity,
+                        StockAfter = stockAfter,
+                        UnitAmount = item.UnitPrice,
+                        ReferenceNumber = order.OrderNumber,
+                        PartyName = order.ContactName,
+                        Note = "Order cancelled · stock restored",
+                        PerformedBy = "Staff",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    stockChanged = true;
+                }
+                else if (reopening)
+                {
+                    var updated = await _db.ProductVariants
+                        .Where(x => x.Id == v.Id && x.StockQuantity >= item.Quantity)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.StockQuantity, x => x.StockQuantity - item.Quantity));
+                    if (updated != 1)
+                    {
+                        await tx.RollbackAsync();
+                        return (false, $"Insufficient stock to reopen order for {item.ProductName} ({item.Options}).");
+                    }
+
+                    var stockAfter = await _db.ProductVariants.Where(x => x.Id == v.Id).Select(x => x.StockQuantity).FirstAsync();
+                    _db.StockMovements.Add(new StockMovement
+                    {
+                        ProductId = v.ProductId,
+                        ProductVariantId = v.Id,
+                        ProductName = item.ProductName,
+                        Sku = v.Sku,
+                        Size = v.Size,
+                        Color = v.Color,
+                        MovementType = StockMovementType.Sale,
+                        QuantityChange = -item.Quantity,
+                        StockAfter = stockAfter,
+                        UnitAmount = item.UnitPrice,
+                        ReferenceNumber = order.OrderNumber,
+                        PartyName = order.ContactName,
+                        Note = "Cancelled order reopened",
+                        PerformedBy = "Staff",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    stockChanged = true;
+                }
+            }
+        }
+
         order.Status = status;
         order.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+        if (stockChanged) _catalog.Invalidate();
         return (true, null);
     }
 

@@ -76,3 +76,22 @@ public interface IAnalyticsManager
 {
     Task<CustomerInsights> GetInsightsAsync();
 }
+
+public interface ISupplierManager
+{
+    Task<List<Supplier>> GetAllAsync(bool activeOnly = false, string? search = null);
+    Task<List<SupplierSummaryDto>> GetSummariesAsync(string? search = null);
+    Task<Supplier?> GetAsync(int id);
+    Task<(Supplier? Item, string? Error)> CreateAsync(Supplier supplier);
+    Task<(bool Ok, string? Error)> UpdateAsync(Supplier supplier);
+    Task<(bool Ok, string? Error)> SetActiveAsync(int id, bool active);
+}
+
+public interface IPurchaseManager
+{
+    Task<(Purchase? Purchase, string? Error)> CreateAsync(CreatePurchaseRequest request);
+    Task<List<Purchase>> GetAllAsync(int? supplierId = null, string? search = null);
+    Task<Purchase?> GetAsync(int id);
+    Task<(bool Ok, string? Error)> RecordPaymentAsync(int purchaseId, decimal amount, PaymentMethod method, string paidBy, string reference, string note);
+    Task<List<StockMovement>> GetStockMovementsAsync(int? productId = null, int? variantId = null, StockMovementType? type = null, string? search = null, int take = 250);
+}

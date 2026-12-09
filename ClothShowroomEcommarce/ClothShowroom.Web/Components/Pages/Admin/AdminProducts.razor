@@ -12,7 +12,10 @@
         <h1 style="font-size:2.3rem">Products</h1>
         <p class="muted">Manage products, variants, pricing and stock.</p>
     </div>
-    <a class="btn" href="/admin/products/new">+ New product</a>
+    <div class="row-actions">
+        <a class="btn btn-outline btn-sm" href="/admin/purchases/new">+ Buy stock</a>
+        <a class="btn" href="/admin/products/new">+ New product</a>
+    </div>
 </div>
 
 @if (_message is not null)

@@ -71,6 +71,23 @@
                 }
             }
 
+            @if (Can(StaffPages.Suppliers) || Can(StaffPages.Purchases) || Can(StaffPages.StockHistory))
+            {
+                <span class="nav-label">Inventory</span>
+                @if (Can(StaffPages.Suppliers))
+                {
+                    <NavLink href="/admin/suppliers"><span class="n-ico">⛟</span> Suppliers</NavLink>
+                }
+                @if (Can(StaffPages.Purchases))
+                {
+                    <NavLink href="/admin/purchases"><span class="n-ico">◫</span> Purchases</NavLink>
+                }
+                @if (Can(StaffPages.StockHistory))
+                {
+                    <NavLink href="/admin/stock-history"><span class="n-ico">⇄</span> Stock History</NavLink>
+                }
+            }
+
             @if (Can(StaffPages.Customers) || Can(StaffPages.Payments) || _user?.IsInRole("Admin") == true)
             {
                 <span class="nav-label">People &amp; Money</span>

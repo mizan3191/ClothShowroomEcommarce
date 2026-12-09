@@ -18,6 +18,9 @@ public static class StaffPages
     public const string Insights = "insights";
     public const string Products = "products";
     public const string Categories = "categories";
+    public const string Suppliers = "suppliers";
+    public const string Purchases = "purchases";
+    public const string StockHistory = "stock-history";
     public const string Customers = "customers";
     public const string Payments = "payments";
     public const string Users = "users";
@@ -34,6 +37,9 @@ public static class StaffPages
         new PageDef(Insights, "Customer Insights", "Search demand, abandoned carts and customer areas.", "Engage", "/admin/insights"),
         new PageDef(Products, "Products", "Catalog, variants and stock levels.", "Catalog", "/admin/products"),
         new PageDef(Categories, "Categories", "Collections and subcategories.", "Catalog", "/admin/categories"),
+        new PageDef(Suppliers, "Suppliers", "Supplier directory and purchase totals.", "Inventory", "/admin/suppliers"),
+        new PageDef(Purchases, "Purchases", "Buy stock from suppliers and view purchase history.", "Inventory", "/admin/purchases"),
+        new PageDef(StockHistory, "Stock History", "Size and colour wise stock-in and stock-out ledger.", "Inventory", "/admin/stock-history"),
         new PageDef(Customers, "Customers", "Customer records and order history.", "People", "/admin/customers"),
         new PageDef(Payments, "Payments", "Payment ledger and collection status.", "Money", "/admin/payments"),
         new PageDef(Users, "Users & Roles", "Staff accounts and page permissions.", "Access", "/admin/users", AdminOnly: true)
@@ -48,7 +54,7 @@ public static class StaffPages
     {
         "Manager" => new[]
         {
-            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, Products, Categories, Customers, Payments
+            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, Products, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
         },
         "Cashier" => new[] { Dashboard, CounterOrders, Pos, Chat },
         _ => Array.Empty<string>()
@@ -117,6 +123,9 @@ public static class StaffPages
         if (p is "/admin/chat") return new[] { Chat };
         if (p is "/admin/insights") return new[] { Insights };
         if (p is "/admin/categories") return new[] { Categories };
+        if (p.StartsWith("/admin/suppliers")) return new[] { Suppliers };
+        if (p.StartsWith("/admin/purchases")) return new[] { Purchases };
+        if (p.StartsWith("/admin/stock-history")) return new[] { StockHistory };
         if (p is "/admin/customers") return new[] { Customers };
         if (p is "/admin/payments") return new[] { Payments };
         if (p is "/admin/users") return new[] { Users };

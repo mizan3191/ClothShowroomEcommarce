@@ -18,6 +18,7 @@ public static class DatabaseSeeder
         await SeedCategoriesAsync(db);
         await SeedProductsAsync(db);
         await SeedCustomersAsync(db);
+        await SeedSuppliersAsync(db);
         if (!await db.Orders.AnyAsync()) await SeedOrdersAsync(db);
         await SeedChatAsync(db);
     }
@@ -403,6 +404,37 @@ public static class DatabaseSeeder
         tanvir.Messages.Add(new ChatMessage { FromStaff = true, AuthorName = "Showroom team", Body = "You're welcome. We can hold an L for you until Friday.", CreatedAt = now.AddMinutes(-90) });
 
         db.ChatConversations.AddRange(nusrat, tanvir);
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task SeedSuppliersAsync(AppDbContext db)
+    {
+        if (await db.Suppliers.AnyAsync()) return;
+
+        db.Suppliers.AddRange(
+            new Supplier
+            {
+                Name = "Karim Uddin",
+                CompanyName = "Bengal Textiles & Looms",
+                Phone = "01712000101",
+                Email = "sales@bengaltextiles.local",
+                Address = "Islampur Wholesale Market, Dhaka",
+                Notes = "Cotton panjabi, shirts and handloom fabrics.",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            },
+            new Supplier
+            {
+                Name = "Salma Begum",
+                CompanyName = "Dhaka Apparel Sourcing",
+                Phone = "01812000202",
+                Email = "orders@dhakaapparel.local",
+                Address = "Mirpur 10 Garment Hub, Dhaka",
+                Notes = "Kurti, denim, tees and seasonal sets.",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            }
+        );
         await db.SaveChangesAsync();
     }
 }

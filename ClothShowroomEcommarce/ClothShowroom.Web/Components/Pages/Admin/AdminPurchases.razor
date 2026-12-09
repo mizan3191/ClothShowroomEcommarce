@@ -1,0 +1,158 @@
+@page "/admin/purchases"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IPurchaseManager Purchases
+@inject ISupplierManager Suppliers
+
+<PageTitle>Purchases — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Inventory &amp; Supply</span>
+        <h1 style="font-size:2.3rem">Purchases</h1>
+        <p class="muted">Track supplier purchases, buying cost, due payments, and colour/size stock added.</p>
+    </div>
+    <div class="row-actions">
+        <a class="btn btn-outline btn-sm" href="/admin/stock-history">Stock ledger</a>
+        <a class="btn" href="/admin/purchases/new">+ New purchase</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(CreatedNumber))
+{
+    <div class="form-success" style="margin-bottom:16px">Purchase <strong>@CreatedNumber</strong> saved and stock updated.</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card"><div class="s-label">Purchases</div><div class="s-value">@_all.Count</div><div class="s-meta">@_all.Sum(p => p.TotalQuantity) units stocked</div></div>
+    <div class="stat-card accent"><div class="s-label">Total cost</div><div class="s-value">৳@_all.Sum(p => p.TotalAmount).ToString("N0")</div><div class="s-meta">Across all suppliers</div></div>
+    <div class="stat-card"><div class="s-label">Paid</div><div class="s-value">৳@_all.Sum(p => p.PaidAmount).ToString("N0")</div><div class="s-meta">@_all.Count(p => p.PaymentState == PaymentStatus.Paid) settled</div></div>
+    <div class="stat-card gold"><div class="s-label">Due</div><div class="s-value">৳@_all.Sum(p => p.DueAmount).ToString("N0")</div><div class="s-meta">@_all.Count(p => p.DueAmount > 0) with balance</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Purchase history</h2>
+        <div class="tools">
+            <select class="select" style="min-width:170px" @bind="_supplierFilter">
+                <option value="">All suppliers</option>
+                @foreach (var s in _suppliers)
+                {
+                    <option value="@s.Id">@s.Name@(string.IsNullOrWhiteSpace(s.CompanyName) ? "" : $" ({s.CompanyName})")</option>
+                }
+            </select>
+            <select class="select" style="min-width:140px" @bind="_paymentFilter">
+                <option value="">All payments</option>
+                <option value="Unpaid">Unpaid</option>
+                <option value="Partial">Partial</option>
+                <option value="Paid">Paid</option>
+            </select>
+            <input class="input" style="min-width:220px" placeholder="Search PO#, bill#, product, colour…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (_filtered.Count == 0)
+    {
+        <div class="table-empty">
+            <div class="e-ico">◫</div>
+            <strong>No purchases recorded yet</strong>
+            <p class="small">Record your first supplier purchase to increase size &amp; colour stock automatically.</p>
+            <a class="btn btn-sm" href="/admin/purchases/new" style="margin-top:12px">New purchase</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Purchase #</th>
+                        <th>Supplier</th>
+                        <th>Items (Size · Colour)</th>
+                        <th>Qty</th>
+                        <th>Total</th>
+                        <th>Payment</th>
+                        <th>Date</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in _filtered)
+                    {
+                        <tr>
+                            <td>
+                                <a class="cell-main" href="/admin/purchases/@p.Id">@p.PurchaseNumber</a>
+                                @if (!string.IsNullOrWhiteSpace(p.InvoiceNumber))
+                                {
+                                    <div class="cell-sub">Bill: @p.InvoiceNumber</div>
+                                }
+                            </td>
+                            <td>
+                                <div class="cell-main">@(p.Supplier?.Name ?? "—")</div>
+                                @if (!string.IsNullOrWhiteSpace(p.Supplier?.CompanyName))
+                                {
+                                    <div class="cell-sub">@p.Supplier!.CompanyName</div>
+                                }
+                            </td>
+                            <td>
+                                <div style="display:flex;gap:5px;flex-wrap:wrap;max-width:320px">
+                                    @foreach (var item in p.Items.Take(4))
+                                    {
+                                        <span class="badge">@item.ProductName (@item.Size/@item.Color ×@item.Quantity)</span>
+                                    }
+                                    @if (p.Items.Count > 4)
+                                    {
+                                        <span class="cell-sub">+@(p.Items.Count - 4) more</span>
+                                    }
+                                </div>
+                            </td>
+                            <td><strong>@p.TotalQuantity</strong></td>
+                            <td>
+                                <div class="amount-strong">৳@p.TotalAmount.ToString("N0")</div>
+                                @if (p.DueAmount > 0)
+                                {
+                                    <div class="cell-sub">Due ৳@p.DueAmount.ToString("N0")</div>
+                                }
+                            </td>
+                            <td><span class="badge badge-@p.PaymentState.ToString().ToLower()">@p.PaymentState</span></td>
+                            <td class="cell-sub">@p.PurchaseDate.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            <td><a class="btn btn-outline btn-sm" href="/admin/purchases/@p.Id">Details</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Purchase> _all = new();
+    private List<Supplier> _suppliers = new();
+    private string _supplierFilter = "";
+    private string _paymentFilter = "";
+    private string _search = "";
+
+    [SupplyParameterFromQuery(Name = "created")]
+    public string? CreatedNumber { get; set; }
+
+    private List<Purchase> _filtered => _all.Where(p =>
+        (string.IsNullOrWhiteSpace(_supplierFilter) || p.SupplierId.ToString() == _supplierFilter)
+        && (string.IsNullOrWhiteSpace(_paymentFilter) || p.PaymentState.ToString() == _paymentFilter)
+        && (string.IsNullOrWhiteSpace(_search)
+            || p.PurchaseNumber.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || p.InvoiceNumber.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || (p.Supplier?.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (p.Supplier?.CompanyName.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || p.Items.Any(i =>
+                i.ProductName.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+                i.Color.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+                i.Size.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+                i.Sku.Contains(_search, StringComparison.OrdinalIgnoreCase))))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _suppliers = await Suppliers.GetAllAsync();
+        _all = await Purchases.GetAllAsync();
+    }
+}

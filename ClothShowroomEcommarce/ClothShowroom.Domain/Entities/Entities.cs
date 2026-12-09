@@ -310,3 +310,95 @@ public class CartSnapshotItem
     public int Quantity { get; set; }
     public decimal LineTotal => UnitPrice * Quantity;
 }
+
+public class Supplier
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string CompanyName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Address { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<Purchase> Purchases { get; set; } = new();
+}
+
+public class Purchase
+{
+    public int Id { get; set; }
+    public string PurchaseNumber { get; set; } = "";
+    public int SupplierId { get; set; }
+    public Supplier? Supplier { get; set; }
+    public DateTime PurchaseDate { get; set; } = DateTime.UtcNow;
+    public string InvoiceNumber { get; set; } = "";
+    public decimal Subtotal { get; set; }
+    public decimal Discount { get; set; }
+    public decimal OtherCost { get; set; }
+    public decimal TotalAmount { get; set; }
+    public string Note { get; set; } = "";
+    public string PurchasedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public List<PurchaseItem> Items { get; set; } = new();
+    public List<SupplierPayment> Payments { get; set; } = new();
+
+    [NotMapped] public decimal PaidAmount => Payments.Sum(p => p.Amount);
+    [NotMapped] public decimal DueAmount => Math.Max(0, TotalAmount - PaidAmount);
+    [NotMapped] public PaymentStatus PaymentState =>
+        PaidAmount <= 0 ? PaymentStatus.Unpaid
+        : PaidAmount >= TotalAmount ? PaymentStatus.Paid
+        : PaymentStatus.Partial;
+    [NotMapped] public int TotalQuantity => Items.Sum(i => i.Quantity);
+}
+
+public class PurchaseItem
+{
+    public int Id { get; set; }
+    public int PurchaseId { get; set; }
+    public Purchase? Purchase { get; set; }
+    public int ProductId { get; set; }
+    public Product? Product { get; set; }
+    public int ProductVariantId { get; set; }
+    public ProductVariant? ProductVariant { get; set; }
+    public string ProductName { get; set; } = "";
+    public string Sku { get; set; } = "";
+    public string Size { get; set; } = "";
+    public string Color { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal UnitCost { get; set; }
+
+    [NotMapped] public decimal LineTotal => UnitCost * Quantity;
+}
+
+public class SupplierPayment
+{
+    public int Id { get; set; }
+    public int PurchaseId { get; set; }
+    public decimal Amount { get; set; }
+    public PaymentMethod Method { get; set; }
+    public DateTime PaidAt { get; set; } = DateTime.UtcNow;
+    public string PaidBy { get; set; } = "";
+    public string Reference { get; set; } = "";
+    public string Note { get; set; } = "";
+}
+
+public class StockMovement
+{
+    public int Id { get; set; }
+    public int ProductId { get; set; }
+    public int ProductVariantId { get; set; }
+    public string ProductName { get; set; } = "";
+    public string Sku { get; set; } = "";
+    public string Size { get; set; } = "";
+    public string Color { get; set; } = "";
+    public StockMovementType MovementType { get; set; }
+    public int QuantityChange { get; set; }
+    public int StockAfter { get; set; }
+    public decimal UnitAmount { get; set; }
+    public string ReferenceNumber { get; set; } = "";
+    public string PartyName { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string PerformedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

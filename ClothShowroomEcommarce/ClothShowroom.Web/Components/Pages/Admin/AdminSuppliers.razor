@@ -1,0 +1,200 @@
+@page "/admin/suppliers"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject ISupplierManager Suppliers
+
+<PageTitle>Suppliers — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Inventory &amp; Supply</span>
+        <h1 style="font-size:2.3rem">Suppliers</h1>
+        <p class="muted">Manage garment suppliers, purchase totals, and due balances.</p>
+    </div>
+    <div class="row-actions">
+        <a class="btn btn-outline btn-sm" href="/admin/purchases/new">+ New purchase</a>
+        <button class="btn" @onclick="() => OpenEditor(null)">+ New supplier</button>
+    </div>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat-card"><div class="s-label">Suppliers</div><div class="s-value">@_all.Count</div><div class="s-meta">@_all.Count(s => s.Supplier.IsActive) active</div></div>
+    <div class="stat-card"><div class="s-label">Purchases</div><div class="s-value">@_all.Sum(s => s.PurchaseCount)</div><div class="s-meta">@_all.Sum(s => s.TotalUnits) units bought</div></div>
+    <div class="stat-card accent"><div class="s-label">Total purchased</div><div class="s-value">৳@_all.Sum(s => s.TotalPurchased).ToString("N0")</div><div class="s-meta">৳@_all.Sum(s => s.TotalPaid).ToString("N0") paid</div></div>
+    <div class="stat-card gold"><div class="s-label">Total due</div><div class="s-value">৳@_all.Sum(s => s.TotalDue).ToString("N0")</div><div class="s-meta">Payable to suppliers</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Supplier directory</h2>
+        <div class="tools">
+            <input class="input" style="min-width:240px" placeholder="Search name, company or phone…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (_filtered.Count == 0)
+    {
+        <div class="table-empty">
+            <div class="e-ico">⛟</div>
+            <strong>No suppliers found</strong>
+            <p class="small">Add your first supplier to start recording size &amp; colour purchases.</p>
+            <button class="btn btn-sm" style="margin-top:12px" @onclick="() => OpenEditor(null)">Add supplier</button>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Supplier</th>
+                        <th>Contact</th>
+                        <th>Purchases</th>
+                        <th>Total</th>
+                        <th>Due</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in _filtered)
+                    {
+                        <tr>
+                            <td>
+                                <div class="cell-main">@s.Supplier.Name</div>
+                                @if (!string.IsNullOrWhiteSpace(s.Supplier.CompanyName))
+                                {
+                                    <div class="cell-sub">@s.Supplier.CompanyName</div>
+                                }
+                            </td>
+                            <td>
+                                <div>@(string.IsNullOrWhiteSpace(s.Supplier.Phone) ? "—" : s.Supplier.Phone)</div>
+                                <div class="cell-sub">@s.Supplier.Address</div>
+                            </td>
+                            <td>
+                                <div>@s.PurchaseCount invoice(s)</div>
+                                <div class="cell-sub">@s.TotalUnits units</div>
+                            </td>
+                            <td>
+                                <div class="amount-strong">৳@s.TotalPurchased.ToString("N0")</div>
+                                <div class="cell-sub">Paid ৳@s.TotalPaid.ToString("N0")</div>
+                            </td>
+                            <td>
+                                <span class="badge @(s.TotalDue <= 0 ? "badge-paid" : "badge-partial")">৳@s.TotalDue.ToString("N0")</span>
+                            </td>
+                            <td>
+                                <span class="badge @(s.Supplier.IsActive ? "badge-delivered" : "badge-cancelled")">@(s.Supplier.IsActive ? "Active" : "Hidden")</span>
+                            </td>
+                            <td>
+                                <div class="row-actions">
+                                    <a class="btn btn-sm" href="/admin/purchases/new?supplierId=@s.Supplier.Id">Buy</a>
+                                    <button class="btn btn-outline btn-sm" @onclick="() => OpenEditor(s.Supplier)">Edit</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => Toggle(s.Supplier)">@(s.Supplier.IsActive ? "Hide" : "Show")</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (_editing is not null)
+{
+    <div class="modal-backdrop" @onclick="CloseEditor">
+        <div class="modal-card" @onclick:stopPropagation>
+            <h3>@(_editing.Id == 0 ? "New supplier" : "Edit supplier")</h3>
+            <div class="field-row">
+                <div class="field"><label>Contact name *</label><input class="input" @bind="_editing.Name" placeholder="e.g. Rahim Uddin" /></div>
+                <div class="field"><label>Company / Shop name</label><input class="input" @bind="_editing.CompanyName" placeholder="e.g. Bengal Textiles" /></div>
+            </div>
+            <div class="field-row">
+                <div class="field"><label>Phone</label><input class="input" @bind="_editing.Phone" placeholder="01XXXXXXXXX" /></div>
+                <div class="field"><label>Email</label><input class="input" @bind="_editing.Email" placeholder="supplier@example.com" /></div>
+            </div>
+            <div class="field"><label>Address</label><textarea class="textarea" @bind="_editing.Address" placeholder="Market, area, city"></textarea></div>
+            <div class="field"><label>Notes</label><input class="input" @bind="_editing.Notes" placeholder="Payment terms, specialty…" /></div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;margin:6px 0 10px">
+                <input type="checkbox" @bind="_editing.IsActive" /> Active supplier
+            </label>
+            <div class="modal-actions">
+                <button class="btn btn-outline btn-sm" @onclick="CloseEditor">Cancel</button>
+                <button class="btn btn-sm" @onclick="Save">Save supplier</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<SupplierSummaryDto> _all = new();
+    private Supplier? _editing;
+    private string _search = "";
+    private string? _message;
+    private bool _error;
+
+    private List<SupplierSummaryDto> _filtered => _all.Where(s =>
+        string.IsNullOrWhiteSpace(_search)
+        || s.Supplier.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || s.Supplier.CompanyName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || s.Supplier.Phone.Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync() => _all = await Suppliers.GetSummariesAsync();
+
+    private void OpenEditor(Supplier? s)
+    {
+        _editing = s is null
+            ? new Supplier { IsActive = true }
+            : new Supplier
+            {
+                Id = s.Id,
+                Name = s.Name,
+                CompanyName = s.CompanyName,
+                Phone = s.Phone,
+                Email = s.Email,
+                Address = s.Address,
+                Notes = s.Notes,
+                IsActive = s.IsActive
+            };
+    }
+
+    private void CloseEditor() => _editing = null;
+
+    private async Task Save()
+    {
+        if (_editing is null) return;
+        _message = null;
+        if (_editing.Id == 0)
+        {
+            var (_, err) = await Suppliers.CreateAsync(_editing);
+            _error = err is not null;
+            _message = err ?? $"Supplier “{_editing.Name}” created.";
+        }
+        else
+        {
+            var (_, err) = await Suppliers.UpdateAsync(_editing);
+            _error = err is not null;
+            _message = err ?? $"Supplier “{_editing.Name}” updated.";
+        }
+        if (!_error)
+        {
+            _editing = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task Toggle(Supplier s)
+    {
+        var (ok, err) = await Suppliers.SetActiveAsync(s.Id, !s.IsActive);
+        _error = !ok;
+        _message = ok ? $"Supplier “{s.Name}” updated." : err;
+        await LoadAsync();
+    }
+}

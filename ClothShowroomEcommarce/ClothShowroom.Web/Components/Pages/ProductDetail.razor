@@ -90,14 +90,39 @@
                 }
                 else
                 {
-                    <label class="variant-label">Choose size / colour</label>
+                    var activeVariants = _product.Variants.Where(v => v.IsActive).ToList();
+                    var colors = activeVariants.Select(v => v.Color).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    var activeColor = _selected?.Color ?? colors.FirstOrDefault() ?? "";
+                    var sizeVariants = string.IsNullOrWhiteSpace(activeColor)
+                        ? activeVariants
+                        : activeVariants.Where(v => string.Equals(v.Color, activeColor, StringComparison.OrdinalIgnoreCase)).ToList();
+
+                    @if (colors.Count > 0)
+                    {
+                        <label class="variant-label">Colour</label>
+                        <div class="variant-options" style="margin-bottom:14px">
+                            @foreach (var color in colors)
+                            {
+                                var colorStock = activeVariants
+                                    .Where(v => string.Equals(v.Color, color, StringComparison.OrdinalIgnoreCase))
+                                    .Sum(v => v.StockQuantity);
+                                <button class="@($"variant-chip {(string.Equals(activeColor, color, StringComparison.OrdinalIgnoreCase) ? "active" : "")}")"
+                                        disabled="@(colorStock <= 0)"
+                                        @onclick="() => SelectColor(color)">
+                                    @color
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    <label class="variant-label">Size</label>
                     <div class="variant-options">
-                        @foreach (var v in _product.Variants.Where(v => v.IsActive))
+                        @foreach (var v in sizeVariants)
                         {
                             <button class="@($"variant-chip {(_selected?.Id == v.Id ? "active" : "")}")"
                                     disabled="@(v.StockQuantity <= 0)"
                                     @onclick="() => Select(v)">
-                                @v.Size · @v.Color
+                                @(string.IsNullOrWhiteSpace(v.Size) ? v.Color : v.Size)
                             </button>
                         }
                     </div>
@@ -210,6 +235,16 @@
         _selected = v;
         _qty = Math.Min(Math.Max(1, _qty), Math.Max(1, v.StockQuantity));
         _message = null;
+    }
+
+    private void SelectColor(string color)
+    {
+        if (_product is null) return;
+        var matches = _product.Variants
+            .Where(v => v.IsActive && string.Equals(v.Color, color, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var next = matches.FirstOrDefault(v => v.StockQuantity > 0) ?? matches.FirstOrDefault();
+        if (next is not null) Select(next);
     }
 
     private void Increase()
