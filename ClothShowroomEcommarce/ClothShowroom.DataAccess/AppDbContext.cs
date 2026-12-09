@@ -1,11 +1,37 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using ClothShowroom.Domain.Entities;
 
 namespace ClothShowroom.DataAccess;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    private static readonly JsonSerializerOptions AuditJson = new() { WriteIndented = true };
+
+    // High-volume storefront telemetry and the log tables themselves are deliberately
+    // left out so the audit page stays focused on staff actions.
+    private static readonly HashSet<string> AuditEntityNames = new(StringComparer.Ordinal)
+    {
+        nameof(Category), nameof(Product), nameof(ProductVariant), nameof(Supplier),
+        nameof(Purchase), nameof(PurchaseItem), nameof(SupplierPayment), nameof(StockMovement),
+        nameof(AppUser), nameof(Order), nameof(Payment)
+    };
+
+    private static readonly HashSet<string> AuditIgnoredProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PasswordHash", "SecurityStamp", "ConcurrencyStamp", "RowVersion", "Subject",
+        "Token", "AccessToken", "RefreshToken", "ClientSecret"
+    };
+
+    private readonly IHttpContextAccessor? _http;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? http = null)
+        : base(options)
+    {
+        _http = http;
+    }
 
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
@@ -23,11 +49,163 @@ public class AppDbContext : DbContext
     public DbSet<SearchLog> SearchLogs => Set<SearchLog>();
     public DbSet<CartSnapshot> CartSnapshots => Set<CartSnapshot>();
     public DbSet<CartSnapshotItem> CartSnapshotItems => Set<CartSnapshotItem>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    private sealed record AuditSnapshot(
+        EntityEntry Entry,
+        string EntityName,
+        string Action,
+        string? OldValues,
+        string? NewValues);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var snapshots = CaptureAuditSnapshots();
+        var result = base.SaveChanges(acceptAllChangesOnSuccess);
+        TryWriteAuditLogs(snapshots);
+        return result;
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var snapshots = CaptureAuditSnapshots();
+        var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await TryWriteAuditLogsAsync(snapshots, cancellationToken);
+        return result;
+    }
+
+    private List<AuditSnapshot> CaptureAuditSnapshots()
+    {
+        ChangeTracker.DetectChanges();
+        var snapshots = new List<AuditSnapshot>();
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
+
+            var entityName = entry.Metadata.ClrType.Name;
+            if (!AuditEntityNames.Contains(entityName)) continue;
+
+            var oldValues = entry.State is EntityState.Modified or EntityState.Deleted
+                ? SerializeValues(entry, original: true)
+                : null;
+            var newValues = entry.State is EntityState.Added or EntityState.Modified
+                ? SerializeValues(entry, original: false)
+                : null;
+
+            var changed = entry.State == EntityState.Modified
+                ? entry.Properties.Where(p => p.IsModified && !AuditIgnoredProperties.Contains(p.Metadata.Name))
+                    .Select(p => p.Metadata.Name).ToArray()
+                : Array.Empty<string>();
+
+            var action = entry.State switch
+            {
+                EntityState.Added => "Created",
+                EntityState.Deleted => "Deleted",
+                _ => changed.Length == 0 ? "Updated" : "Updated: " + string.Join(", ", changed)
+            };
+
+            snapshots.Add(new AuditSnapshot(
+                entry,
+                entityName,
+                Truncate(action, 300)!,
+                oldValues,
+                newValues));
+        }
+
+        return snapshots;
+    }
+
+    private static string? SerializeValues(EntityEntry entry, bool original)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var property in entry.Properties)
+        {
+            if (property.Metadata.IsPrimaryKey()) continue;
+            if (AuditIgnoredProperties.Contains(property.Metadata.Name)) continue;
+
+            var changed = entry.State == EntityState.Modified && !property.IsModified;
+            if (changed) continue;
+
+            var value = original ? property.OriginalValue : property.CurrentValue;
+            values[property.Metadata.Name] = value;
+        }
+
+        return values.Count == 0 ? null : JsonSerializer.Serialize(values, AuditJson);
+    }
+
+    private void TryWriteAuditLogs(IReadOnlyList<AuditSnapshot> snapshots)
+    {
+        if (snapshots.Count == 0) return;
+
+        var actor = _http?.HttpContext?.User?.Identity?.Name;
+
+        try
+        {
+            AddAuditLogs(snapshots, actor);
+            base.SaveChanges();
+        }
+        catch
+        {
+            DetachPendingAuditLogs();
+        }
+    }
+
+    private async Task TryWriteAuditLogsAsync(IReadOnlyList<AuditSnapshot> snapshots, CancellationToken cancellationToken)
+    {
+        if (snapshots.Count == 0) return;
+
+        var actor = _http?.HttpContext?.User?.Identity?.Name;
+
+        try
+        {
+            AddAuditLogs(snapshots, actor);
+            await base.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            DetachPendingAuditLogs();
+        }
+    }
+
+    private void AddAuditLogs(IReadOnlyList<AuditSnapshot> snapshots, string? actor)
+    {
+        foreach (var snapshot in snapshots)
+        {
+            var entityId = string.Join(",", snapshot.Entry.Properties
+                .Where(p => p.Metadata.IsPrimaryKey())
+                .Select(p => p.CurrentValue?.ToString() ?? ""));
+
+            AuditLogs.Add(new AuditLog
+            {
+                EntityName = snapshot.EntityName,
+                EntityId = Truncate(entityId, 120) ?? "",
+                Action = snapshot.Action,
+                OldValues = snapshot.OldValues,
+                NewValues = snapshot.NewValues,
+                UserId = Truncate(string.IsNullOrWhiteSpace(actor) ? "system" : actor, 200),
+                Timestamp = DateTime.UtcNow
+            });
+        }
+    }
+
+    private void DetachPendingAuditLogs()
+    {
+        // Auditing must never block the business operation that was just saved.
+        foreach (var entry in ChangeTracker.Entries<AuditLog>().Where(e => e.State == EntityState.Added).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
+
+    private static string? Truncate(string? value, int max) =>
+        string.IsNullOrEmpty(value) || value.Length <= max ? value : value[..max];
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -290,6 +468,23 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.CreatedAt);
             e.HasIndex(x => x.ProductId);
             e.HasIndex(x => x.ProductVariantId);
+        });
+
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.Property(x => x.EntityName).HasMaxLength(120);
+            e.Property(x => x.EntityId).HasMaxLength(120);
+            e.Property(x => x.Action).HasMaxLength(300);
+            e.Property(x => x.UserId).HasMaxLength(200);
+            e.HasIndex(x => x.Timestamp);
+        });
+
+        modelBuilder.Entity<ErrorLog>(e =>
+        {
+            e.Property(x => x.Message).HasMaxLength(2000);
+            e.Property(x => x.RequestPath).HasMaxLength(500);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.HasIndex(x => x.CreatedAt);
         });
     }
 }

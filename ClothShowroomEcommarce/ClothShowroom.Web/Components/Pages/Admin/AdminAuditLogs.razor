@@ -1,0 +1,179 @@
+﻿@page "/admin/audit-logs"
+@page "/ADM/AuditLogList"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IAuditLogManager Audit
+@inject IJSRuntime JS
+
+<PageTitle>Audit Log — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">System</span>
+        <h1 style="font-size:2.3rem">Audit log</h1>
+        <p class="muted">Track staff actions and record changes.</p>
+    </div>
+    @if (_logs.Count > 0)
+    {
+        <button class="btn btn-outline btn-sm" style="border-color:#d44;color:#a22" @onclick="ClearAllAsync">Clear all</button>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_status</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-card"><div class="s-label">Entries shown</div><div class="s-value">@_logs.Count</div><div class="s-meta">Most recent 300</div></div>
+    <div class="stat-card"><div class="s-label">Latest</div><div class="s-value" style="font-size:1.1rem">@(_logs.FirstOrDefault()?.Timestamp.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") ?? "—")</div><div class="s-meta">Last recorded action</div></div>
+    <div class="stat-card accent"><div class="s-label">Users</div><div class="s-value">@_logs.Select(l => l.UserId ?? "").Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count()</div><div class="s-meta">Distinct actors</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Audit entries</h2>
+        <div class="tools">
+            <input class="input" style="min-width:240px" placeholder="Search user, action, entity…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="table-empty"><div class="e-ico">◌</div>Loading…</div>
+    }
+    else if (_filtered.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">◌</div><strong>No audit entries</strong><p class="small">Staff actions will appear here.</p></div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Time</th><th>User</th><th>Entity</th><th>Entity Id</th><th>Action</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in _filtered)
+                    {
+                        <tr>
+                            <td class="cell-sub">@log.Timestamp.ToLocalTime().ToString("MMM dd, yyyy hh:mm:ss tt")</td>
+                            <td>@(string.IsNullOrWhiteSpace(log.UserId) ? "—" : log.UserId)</td>
+                            <td><span class="badge">@log.EntityName</span></td>
+                            <td class="cell-sub">@log.EntityId</td>
+                            <td>@log.Action</td>
+                            <td>
+                                <div class="row-actions">
+                                    <button class="btn btn-outline btn-sm" @onclick="() => View(log)">Details</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => CopyAsync(log)">Copy</button>
+                                    <button class="btn btn-ghost btn-sm" style="color:#a22" @onclick="() => DeleteAsync(log)">Delete</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (_selected is not null)
+{
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-card" style="max-width:760px" @onclick:stopPropagation>
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px">
+                <div>
+                    <span class="eyebrow">Audit entry</span>
+                    <h3 style="margin-top:6px">#@_selected.Id — @_selected.EntityName</h3>
+                </div>
+                <div class="row-actions">
+                    <button class="btn btn-outline btn-sm" @onclick="() => CopyAsync(_selected)">Copy</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="Close">Close</button>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:140px 1fr;gap:8px 16px;font-size:.92rem">
+                <div class="muted">Time</div><div>@_selected.Timestamp.ToLocalTime().ToString("O")</div>
+                <div class="muted">User</div><div>@(_selected.UserId ?? "—")</div>
+                <div class="muted">Entity</div><div>@_selected.EntityName (@_selected.EntityId)</div>
+                <div class="muted">Action</div><div>@_selected.Action</div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_selected.OldValues))
+            {
+                <div style="margin-top:16px"><div class="s-label" style="margin-bottom:6px">Old values</div>
+                    <pre style="white-space:pre-wrap;background:var(--surface-alt,#f6f4f1);padding:14px;border-radius:10px;font-size:.8rem;max-height:240px;overflow:auto">@_selected.OldValues</pre></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_selected.NewValues))
+            {
+                <div style="margin-top:12px"><div class="s-label" style="margin-bottom:6px">New values</div>
+                    <pre style="white-space:pre-wrap;background:var(--surface-alt,#f6f4f1);padding:14px;border-radius:10px;font-size:.8rem;max-height:240px;overflow:auto">@_selected.NewValues</pre></div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<AuditLog> _logs = new();
+    private AuditLog? _selected;
+    private string _search = "";
+    private string? _status;
+    private bool _error;
+    private bool _loading = true;
+
+    private List<AuditLog> _filtered => _logs.Where(l =>
+        string.IsNullOrWhiteSpace(_search)
+        || (l.UserId ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || l.Action.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || l.EntityName.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || l.EntityId.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (l.NewValues ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (l.OldValues ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _logs = await Audit.GetRecentAsync(300); }
+        catch (Exception ex) { _error = true; _status = "Could not load audit logs: " + ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private void View(AuditLog log) => _selected = log;
+    private void Close() => _selected = null;
+
+    private async Task CopyAsync(AuditLog log)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Format(log));
+            _error = false; _status = $"Copied audit log #{log.Id}.";
+        }
+        catch { _error = true; _status = "Could not copy."; }
+    }
+
+    private async Task DeleteAsync(AuditLog log)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Delete audit log #{log.Id}?")) return;
+        await Audit.DeleteAsync(log.Id);
+        if (_selected?.Id == log.Id) _selected = null;
+        _error = false; _status = $"Deleted audit log #{log.Id}.";
+        await LoadAsync();
+    }
+
+    private async Task ClearAllAsync()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Delete all audit logs? This cannot be undone.")) return;
+        await Audit.ClearAsync();
+        _selected = null;
+        _error = false; _status = "All audit logs cleared.";
+        await LoadAsync();
+    }
+
+    private static string Format(AuditLog log) =>
+        $"Time: {log.Timestamp:O}{Environment.NewLine}" +
+        $"User: {log.UserId}{Environment.NewLine}" +
+        $"Entity: {log.EntityName} ({log.EntityId}){Environment.NewLine}" +
+        $"Action: {log.Action}{Environment.NewLine}" +
+        $"OldValues: {log.OldValues}{Environment.NewLine}" +
+        $"NewValues: {log.NewValues}";
+}

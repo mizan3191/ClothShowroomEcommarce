@@ -95,3 +95,18 @@ public interface IPurchaseManager
     Task<(bool Ok, string? Error)> RecordPaymentAsync(int purchaseId, decimal amount, PaymentMethod method, string paidBy, string reference, string note);
     Task<List<StockMovement>> GetStockMovementsAsync(int? productId = null, int? variantId = null, StockMovementType? type = null, string? search = null, int take = 250);
 }
+
+public interface IAuditLogManager
+{
+    Task<List<AuditLog>> GetRecentAsync(int take = 300);
+    Task DeleteAsync(int id);
+    Task ClearAsync();
+}
+
+public interface IErrorLogManager
+{
+    Task<List<ErrorLog>> GetRecentAsync(int take = 300);
+    Task LogAsync(ErrorLog log);
+    Task DeleteAsync(int id);
+    Task ClearAsync();
+}

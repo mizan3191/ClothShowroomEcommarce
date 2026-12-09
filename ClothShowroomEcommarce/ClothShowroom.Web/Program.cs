@@ -3,10 +3,12 @@ using ClothShowroom.DataAccess.DependencyInjection;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Web.Components;
+using ClothShowroom.Web.Logging;
 using ClothShowroom.Web.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Components;
@@ -67,6 +69,7 @@ builder.Services.AddSession(options =>
     options.Cookie.IsEssential = true;
 });
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ILoggerProvider, DbErrorLoggerProvider>();
 
 var app = builder.Build();
 
@@ -77,9 +80,50 @@ using (var scope = app.Services.CreateScope())
     await DatabaseSeeder.SeedAsync(scope.ServiceProvider);
 }
 
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+
+        if (exception is not null)
+        {
+            try
+            {
+                var scopeFactory = context.RequestServices.GetRequiredService<IServiceScopeFactory>();
+                await ExceptionLogWriter.WriteAsync(
+                    scopeFactory,
+                    exception,
+                    context.Request.Path,
+                    context.User.Identity?.Name);
+            }
+            catch
+            {
+                // The error page must still load even if logging fails.
+            }
+        }
+
+        if (context.Response.HasStarted) return;
+
+        context.Response.Clear();
+
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "Something went wrong. The problem has been recorded."
+            });
+            return;
+        }
+
+        context.Response.Redirect("/error");
+    });
+});
+
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
 

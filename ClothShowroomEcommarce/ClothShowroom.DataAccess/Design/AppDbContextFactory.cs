@@ -7,8 +7,12 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
     public AppDbContext CreateDbContext(string[] args)
     {
+        var connectionString =
+            Environment.GetEnvironmentVariable("CLOTHSHOWROOM_CONNECTION")
+            ?? "Server=DESKTOP-QJN4D7V\\SQLEXPRESS;Database=ClothShowroomDB;Trusted_Connection=True;TrustServerCertificate=True";
+
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=ClothShowroom;Trusted_Connection=True;TrustServerCertificate=True")
+            .UseSqlServer(connectionString)
             .Options;
         return new AppDbContext(options);
     }

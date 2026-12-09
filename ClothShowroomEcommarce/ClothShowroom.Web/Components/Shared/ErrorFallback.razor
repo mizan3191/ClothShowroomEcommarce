@@ -1,0 +1,70 @@
+@using ClothShowroom.Web.Logging
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<div class="auth-page" style="min-height:60vh">
+    <div class="auth-panel" style="width:100%">
+        <div class="auth-card">
+            <span class="eyebrow">Unexpected error</span>
+            <h1>Taking you to a safe page</h1>
+            <p class="sub">Something went wrong while opening this page. The problem has been recorded for the team.</p>
+            <a class="btn btn-block" href="/error">Open safe page</a>
+        </div>
+    </div>
+</div>
+
+<script>window.location.replace('/error');</script>
+
+@code {
+    [Parameter] public Exception? Exception { get; set; }
+
+    private bool _logged;
+    private bool _redirected;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (_logged) return;
+        _logged = true;
+
+        var exception = Exception ?? new Exception("Unknown UI error");
+        var user = "system";
+        var path = "/";
+
+        try
+        {
+            var state = await AuthState.GetAuthenticationStateAsync();
+            user = state.User.Identity?.Name ?? user;
+        }
+        catch
+        {
+            // Auth state is not available on every failed render path.
+        }
+
+        try
+        {
+            path = new Uri(Nav.Uri).PathAndQuery;
+        }
+        catch
+        {
+            // NavigationManager can be unavailable while the circuit is failing.
+        }
+
+        await ExceptionLogWriter.WriteAsync(ScopeFactory, exception, path, user);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender || _redirected) return;
+        _redirected = true;
+
+        try
+        {
+            Nav.NavigateTo("/error", forceLoad: true);
+        }
+        catch
+        {
+            // The fallback page/link remains available if the circuit cannot navigate.
+        }
+    }
+}

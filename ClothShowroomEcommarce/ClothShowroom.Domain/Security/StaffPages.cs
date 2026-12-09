@@ -23,6 +23,8 @@ public static class StaffPages
     public const string StockHistory = "stock-history";
     public const string Customers = "customers";
     public const string Payments = "payments";
+    public const string AuditLog = "audit-log";
+    public const string ErrorLog = "error-log";
     public const string Users = "users";
 
     public sealed record PageDef(string Key, string Label, string Description, string Group, string Path, bool AdminOnly = false);
@@ -42,6 +44,8 @@ public static class StaffPages
         new PageDef(StockHistory, "Stock History", "Size and colour wise stock-in and stock-out ledger.", "Inventory", "/admin/stock-history"),
         new PageDef(Customers, "Customers", "Customer records and order history.", "People", "/admin/customers"),
         new PageDef(Payments, "Payments", "Payment ledger and collection status.", "Money", "/admin/payments"),
+        new PageDef(AuditLog, "Audit Log", "Track staff actions and record changes.", "Admin", "/admin/audit-logs"),
+        new PageDef(ErrorLog, "Error Logs", "Application errors captured for troubleshooting.", "Admin", "/admin/error-logs"),
         new PageDef(Users, "Users & Roles", "Staff accounts and page permissions.", "Access", "/admin/users", AdminOnly: true)
     };
 
@@ -128,6 +132,8 @@ public static class StaffPages
         if (p.StartsWith("/admin/stock-history")) return new[] { StockHistory };
         if (p is "/admin/customers") return new[] { Customers };
         if (p is "/admin/payments") return new[] { Payments };
+        if (p is "/admin/audit-logs" or "/adm/auditloglist") return new[] { AuditLog };
+        if (p is "/admin/error-logs" or "/adm/errorloglist") return new[] { ErrorLog };
         if (p is "/admin/users") return new[] { Users };
         return Array.Empty<string>();
     }

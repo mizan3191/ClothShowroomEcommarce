@@ -5,14 +5,12 @@
 @attribute [Authorize(Policy = "PageAccess")]
 @inject IOrderManager Orders
 @inject NavigationManager Nav
+@implements IDisposable
 
 <PageTitle>Orders — Clothique Staff</PageTitle>
 
 @{
-    var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0];
-    var channel = path.Contains("online-orders") ? OrderChannel.Online
-        : path.Contains("counter-orders") ? OrderChannel.Counter
-        : (OrderChannel?)null;
+    var channel = CurrentChannel;
     var heading = channel == OrderChannel.Online ? "Online orders" : channel == OrderChannel.Counter ? "Counter orders" : "All orders";
     var sub = channel == OrderChannel.Online ? "Orders placed by customers from the storefront."
         : channel == OrderChannel.Counter ? "Walk-in sales created at the showroom counter."
@@ -49,6 +47,11 @@
         <div class="s-meta">৳@_orders.Sum(o => o.DueAmount).ToString("N0") due</div>
     </div>
 </div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
 
 <div class="data-card">
     <div class="data-toolbar">
@@ -102,7 +105,21 @@
                             <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
                             <td><span class="badge badge-@o.PaymentState.ToString().ToLower()">@o.PaymentState</span></td>
                             <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
-                            <td><a class="btn btn-outline btn-sm" href="/admin/order/@o.Id">Open</a></td>
+                            <td>
+                                <div class="row-actions">
+                                    <a class="btn btn-outline btn-sm" href="/admin/order/@o.Id">Open</a>
+                                    @if (GetNextStatus(o.Status) is { } next)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm"
+                                                disabled="@(_updatingOrderId == o.Id)"
+                                                title="Move status to @next"
+                                                @onclick="() => AdvanceStatusAsync(o, next)">
+                                            @(_updatingOrderId == o.Id ? "Updating…" : $"→ {next}")
+                                        </button>
+                                    }
+                                </div>
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -116,23 +133,99 @@
     private string _search = "";
     private string _status = "";
     private bool _loading = true;
+    private int? _updatingOrderId;
+    private string? _message;
+    private bool _error;
+    private int _loadVersion;
+    private string? _lastLoadedPath;
 
-    protected override async Task OnParametersSetAsync() => await Reload();
+    private string CurrentPath => Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/');
 
-    private async Task Reload()
+    private OrderChannel? CurrentChannel =>
+        CurrentPath.Contains("online-orders", StringComparison.OrdinalIgnoreCase) ? OrderChannel.Online
+        : CurrentPath.Contains("counter-orders", StringComparison.OrdinalIgnoreCase) ? OrderChannel.Counter
+        : null;
+
+    private static bool IsOrdersRoute(string relativePath) =>
+        relativePath.Equals("admin/orders", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.Equals("admin/online-orders", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.Equals("admin/counter-orders", StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
     {
-        _loading = true;
-        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0];
-        OrderChannel? channel = path.Contains("online-orders") ? OrderChannel.Online
-            : path.Contains("counter-orders") ? OrderChannel.Counter
-            : null;
+        Nav.LocationChanged += OnLocationChanged;
+        _lastLoadedPath = CurrentPath;
+        await Reload();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var path = Nav.ToBaseRelativePath(e.Location).Split('?')[0].Trim('/');
+        if (!IsOrdersRoute(path) || string.Equals(path, _lastLoadedPath, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _lastLoadedPath = path;
+        _ = InvokeAsync(async () =>
+        {
+            _message = null;
+            _error = false;
+            _loading = true;
+            StateHasChanged();
+            await Reload();
+            StateHasChanged();
+        });
+    }
+
+    private Task Reload() => LoadOrdersAsync(showLoader: true);
+
+    private async Task LoadOrdersAsync(bool showLoader)
+    {
+        var version = ++_loadVersion;
+        if (showLoader) _loading = true;
+
         OrderStatus? status = Enum.TryParse<OrderStatus>(_status, out var s) ? s : null;
-        _orders = await Orders.GetAllAsync(channel, status, _search);
+        var orders = await Orders.GetAllAsync(CurrentChannel, status, _search);
+        if (version != _loadVersion) return;
+
+        _orders = orders;
         _loading = false;
+    }
+
+    private static OrderStatus? GetNextStatus(OrderStatus current) => current switch
+    {
+        OrderStatus.Pending => OrderStatus.Confirmed,
+        OrderStatus.Confirmed => OrderStatus.Packed,
+        OrderStatus.Packed => OrderStatus.ReadyForPickup,
+        OrderStatus.ReadyForPickup => OrderStatus.Shipped,
+        OrderStatus.Shipped => OrderStatus.Delivered,
+        _ => null
+    };
+
+    private async Task AdvanceStatusAsync(Order order, OrderStatus next)
+    {
+        if (_updatingOrderId is not null) return;
+        _updatingOrderId = order.Id;
+        _message = null;
+        try
+        {
+            var (ok, err) = await Orders.UpdateStatusAsync(order.Id, next);
+            _error = !ok;
+            _message = ok ? $"Order {order.OrderNumber} moved to {next}." : err ?? "Could not update order status.";
+            if (ok) await LoadOrdersAsync(showLoader: false);
+        }
+        finally
+        {
+            _updatingOrderId = null;
+        }
     }
 
     private async Task OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") await Reload();
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
     }
 }

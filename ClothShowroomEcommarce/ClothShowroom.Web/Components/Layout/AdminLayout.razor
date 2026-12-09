@@ -104,6 +104,19 @@
                     <NavLink href="/admin/users"><span class="n-ico">⚙</span> Users &amp; Roles</NavLink>
                 }
             }
+
+            @if (Can(StaffPages.AuditLog) || Can(StaffPages.ErrorLog))
+            {
+                <span class="nav-label">System</span>
+                @if (Can(StaffPages.AuditLog))
+                {
+                    <NavLink href="/admin/audit-logs"><span class="n-ico">◷</span> Audit Log</NavLink>
+                }
+                @if (Can(StaffPages.ErrorLog))
+                {
+                    <NavLink href="/admin/error-logs"><span class="n-ico">⚠</span> Error Logs</NavLink>
+                }
+            }
         </nav>
 
         <div class="admin-sidebar-footer">

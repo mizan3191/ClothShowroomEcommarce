@@ -1,0 +1,178 @@
+﻿@page "/admin/error-logs"
+@page "/ADM/ErrorLogList"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IErrorLogManager Errors
+@inject IJSRuntime JS
+
+<PageTitle>Error Logs — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">System</span>
+        <h1 style="font-size:2.3rem">Error logs</h1>
+        <p class="muted">Application errors captured for troubleshooting.</p>
+    </div>
+    @if (_logs.Count > 0)
+    {
+        <button class="btn btn-outline btn-sm" style="border-color:#d44;color:#a22" @onclick="ClearAllAsync">Clear all</button>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_status))
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_status</div>
+}
+
+<div class="stat-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-card"><div class="s-label">Errors shown</div><div class="s-value">@_logs.Count</div><div class="s-meta">Most recent 300</div></div>
+    <div class="stat-card"><div class="s-label">Latest</div><div class="s-value" style="font-size:1.1rem">@(_logs.FirstOrDefault()?.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") ?? "—")</div><div class="s-meta">Last recorded error</div></div>
+    <div class="stat-card accent"><div class="s-label">Today</div><div class="s-value">@_logs.Count(l => l.CreatedAt.ToLocalTime().Date == DateTime.Today)</div><div class="s-meta">Errors recorded today</div></div>
+</div>
+
+<div class="data-card">
+    <div class="data-toolbar">
+        <h2>Error entries</h2>
+        <div class="tools">
+            <input class="input" style="min-width:240px" placeholder="Search message, path, user…" @bind="_search" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="table-empty"><div class="e-ico">◌</div>Loading…</div>
+    }
+    else if (_filtered.Count == 0)
+    {
+        <div class="table-empty"><div class="e-ico">◌</div><strong>No error logs</strong><p class="small">Recorded application errors will appear here.</p></div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Time</th><th>User</th><th>Path</th><th>Message</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in _filtered)
+                    {
+                        <tr>
+                            <td class="cell-sub" style="white-space:nowrap">@log.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy hh:mm:ss tt")</td>
+                            <td>@(string.IsNullOrWhiteSpace(log.UserName) ? "—" : log.UserName)</td>
+                            <td class="cell-sub" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@log.RequestPath">@log.RequestPath</td>
+                            <td style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@log.Message">@log.Message</td>
+                            <td>
+                                <div class="row-actions">
+                                    <button class="btn btn-outline btn-sm" @onclick="() => View(log)">Details</button>
+                                    <button class="btn btn-ghost btn-sm" @onclick="() => CopyAsync(log)">Copy</button>
+                                    <button class="btn btn-ghost btn-sm" style="color:#a22" @onclick="() => DeleteAsync(log)">Delete</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (_selected is not null)
+{
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-card" style="max-width:860px" @onclick:stopPropagation>
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px">
+                <div>
+                    <span class="eyebrow">Error detail</span>
+                    <h3 style="margin-top:6px">#@_selected.Id</h3>
+                </div>
+                <div class="row-actions">
+                    <button class="btn btn-outline btn-sm" @onclick="() => CopyAsync(_selected)">Copy</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="Close">Close</button>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:120px 1fr;gap:8px 16px;font-size:.92rem;margin-bottom:14px">
+                <div class="muted">Time</div><div>@_selected.CreatedAt.ToLocalTime().ToString("O")</div>
+                <div class="muted">User</div><div>@(_selected.UserName ?? "—")</div>
+                <div class="muted">Path</div><div style="word-break:break-all">@_selected.RequestPath</div>
+            </div>
+            <div><div class="s-label" style="margin-bottom:6px">Message</div>
+                <pre style="white-space:pre-wrap;background:var(--surface-alt,#f6f4f1);padding:14px;border-radius:10px;font-size:.8rem;max-height:200px;overflow:auto">@_selected.Message</pre></div>
+            @if (!string.IsNullOrWhiteSpace(_selected.InnerException))
+            {
+                <div style="margin-top:12px"><div class="s-label" style="margin-bottom:6px">Inner exception</div>
+                    <pre style="white-space:pre-wrap;background:var(--surface-alt,#f6f4f1);padding:14px;border-radius:10px;font-size:.8rem;max-height:200px;overflow:auto">@_selected.InnerException</pre></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_selected.StackTrace))
+            {
+                <div style="margin-top:12px"><div class="s-label" style="margin-bottom:6px">Stack / raw</div>
+                    <pre style="white-space:pre-wrap;background:#1d1a18;color:#eee;padding:14px;border-radius:10px;font-size:.78rem;max-height:340px;overflow:auto">@_selected.StackTrace</pre></div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<ErrorLog> _logs = new();
+    private ErrorLog? _selected;
+    private string _search = "";
+    private string? _status;
+    private bool _error;
+    private bool _loading = true;
+
+    private List<ErrorLog> _filtered => _logs.Where(l =>
+        string.IsNullOrWhiteSpace(_search)
+        || l.Message.Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (l.InnerException ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (l.StackTrace ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (l.RequestPath ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)
+        || (l.UserName ?? "").Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try { _logs = await Errors.GetRecentAsync(300); }
+        catch (Exception ex) { _error = true; _status = "Could not load error logs: " + ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private void View(ErrorLog log) => _selected = log;
+    private void Close() => _selected = null;
+
+    private async Task CopyAsync(ErrorLog log)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Format(log));
+            _error = false; _status = $"Copied error #{log.Id}.";
+        }
+        catch { _error = true; _status = "Could not copy."; }
+    }
+
+    private async Task DeleteAsync(ErrorLog log)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Delete error log #{log.Id}?")) return;
+        await Errors.DeleteAsync(log.Id);
+        if (_selected?.Id == log.Id) _selected = null;
+        _error = false; _status = $"Deleted error #{log.Id}.";
+        await LoadAsync();
+    }
+
+    private async Task ClearAllAsync()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Delete all error logs? This cannot be undone.")) return;
+        await Errors.ClearAsync();
+        _selected = null;
+        _error = false; _status = "All error logs cleared.";
+        await LoadAsync();
+    }
+
+    private static string Format(ErrorLog log) =>
+        $"Time: {log.CreatedAt:O}{Environment.NewLine}" +
+        $"User: {log.UserName}{Environment.NewLine}" +
+        $"Path: {log.RequestPath}{Environment.NewLine}" +
+        $"Message: {log.Message}{Environment.NewLine}" +
+        $"InnerException: {log.InnerException}{Environment.NewLine}" +
+        $"Stack/Raw:{Environment.NewLine}{log.StackTrace}";
+}

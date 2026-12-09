@@ -1,4 +1,5 @@
-@page "/Error"
+@page "/error"
+@page "/exception"
 @layout EmptyLayout
 @attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
@@ -11,16 +12,17 @@
         <div class="auth-quote">
             <span class="eyebrow" style="color:var(--gold-soft)">A small hiccup</span>
             <h2>Let's get you back to the collection.</h2>
-            <p>Something unexpected happened while loading this page. Your account and orders are safe.</p>
+            <p>Something unexpected happened while opening that page. The problem has been recorded, and your account and orders are safe.</p>
         </div>
     </div>
     <div class="auth-panel">
         <div class="auth-card">
-            <span class="eyebrow">Error</span>
+            <span class="eyebrow">Error handled</span>
             <h1>Something went wrong</h1>
-            <p class="sub">Please try again, or return to the storefront and continue shopping.</p>
+            <p class="sub">Please try again, or continue somewhere safe.</p>
             <a class="btn btn-block" href="/">Back to storefront</a>
             <a class="btn btn-outline btn-block" href="/admin" style="margin-top:10px">Staff workspace</a>
+            <a class="btn btn-outline btn-block" href="/products" style="margin-top:10px">Browse collection</a>
         </div>
     </div>
 </div>
