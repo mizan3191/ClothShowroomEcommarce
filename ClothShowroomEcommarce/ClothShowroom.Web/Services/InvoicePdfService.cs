@@ -1,6 +1,7 @@
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 
 namespace ClothShowroom.Web.Services;
@@ -101,8 +102,11 @@ public class InvoicePdfService
                         c.Item().Text($"Delivery: Tk {order.DeliveryCharge:N0}");
                         c.Item().Text($"Discount: - Tk {order.Discount:N0}");
                         c.Item().PaddingTop(3).Text($"Total: Tk {order.TotalAmount:N0}").Bold().FontSize(12);
+                        c.Item().Text($"Payment: {PaymentLabels.Customer(order.RequestedPaymentMethod)}");
                         c.Item().Text($"Paid: Tk {order.PaidAmount:N0}");
                         c.Item().Text($"Due: Tk {order.DueAmount:N0}");
+                        if (order.AwaitingOnlinePayment)
+                            c.Item().Text($"TrxID {order.PaymentReference} — awaiting verification").FontSize(9);
                     });
 
                     col.Item().PaddingTop(20).AlignCenter().Text("Thank you for shopping with Clothique.")

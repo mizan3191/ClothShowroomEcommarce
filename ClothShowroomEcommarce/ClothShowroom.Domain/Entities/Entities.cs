@@ -106,6 +106,22 @@ public class Customer
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// Username/password login for a storefront customer. One account maps to one
+/// customer profile so orders and addresses stay connected to the same person.
+/// </summary>
+public class CustomerAccount
+{
+    public int Id { get; set; }
+    public int CustomerId { get; set; }
+    public Customer? Customer { get; set; }
+    public string Username { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? LastLoginAt { get; set; }
+}
+
 public class Order
 {
     public int Id { get; set; }
@@ -131,8 +147,22 @@ public class Order
     public string VisitorKey { get; set; } = "";
     public string Note { get; set; } = "";
     public string HandledBy { get; set; } = "";
+
+    // Payment intent captured at checkout (customer side).
+    public PaymentMethod RequestedPaymentMethod { get; set; } = PaymentMethod.Cash;
+    public string PaymentSender { get; set; } = "";
+    public string PaymentReference { get; set; } = "";
+    /// <summary>Hosted-gateway transaction id (bKash paymentID / Nagad paymentReferenceId / simulation id).</summary>
+    public string GatewayPaymentId { get; set; } = "";
+
     public List<OrderItem> Items { get; set; } = new();
     public List<Payment> Payments { get; set; } = new();
+    public List<OrderStatusEvent> StatusEvents { get; set; } = new();
+
+    /// <summary>True when the customer chose bKash/Nagad and money is still unverified.</summary>
+    [NotMapped] public bool AwaitingOnlinePayment =>
+        (RequestedPaymentMethod == PaymentMethod.Bkash || RequestedPaymentMethod == PaymentMethod.Nagad)
+        && PaidAmount <= 0;
 
     [NotMapped] public decimal PaidAmount => Payments.Sum(p => p.Amount);
     [NotMapped] public decimal DueAmount => Math.Max(0, TotalAmount - PaidAmount);
@@ -167,6 +197,19 @@ public class Payment
     public string CollectedBy { get; set; } = "";
     public string Reference { get; set; } = "";
     public string Note { get; set; } = "";
+}
+
+/// <summary>
+/// One entry in an order's journey (placed, confirmed, packed, shipped…).
+/// Kept separate so the customer-facing timeline shows real timestamps.
+/// </summary>
+public class OrderStatusEvent
+{
+    public int Id { get; set; }
+    public int OrderId { get; set; }
+    public OrderStatus Status { get; set; }
+    public string Note { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 public class ChatConversation

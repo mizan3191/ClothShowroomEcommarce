@@ -59,12 +59,24 @@ public interface ICustomerManager
     Task<(bool Ok, string? Error)> UpdateAsync(Customer customer);
 }
 
+public interface ICustomerAccountManager
+{
+    Task<(Customer? Customer, string? Error)> RegisterAsync(string fullName, string username, string password, string phone, string email);
+    Task<Customer?> AuthenticateAsync(string username, string password);
+    Task<Customer?> GetCustomerAsync(int customerId);
+}
+
 public interface IOrderManager
 {
     Task<(Order? Order, string? Error)> PlaceAsync(PlaceOrderRequest request);
-    Task<List<Order>> GetAllAsync(OrderChannel? channel = null, OrderStatus? status = null, string? search = null);
+    Task<List<Order>> GetAllAsync(OrderChannel? channel = null, OrderStatus? status = null, string? search = null, DateTime? fromUtc = null, DateTime? toUtcExclusive = null);
+    Task<List<Order>> GetForCustomerAsync(int customerId);
+    Task<List<Order>> GetForTrackingAsync(string term);
     Task<Order?> GetAsync(int id);
     Task<(bool Ok, string? Error)> CollectPaymentAsync(int orderId, decimal amount, PaymentMethod method, string collectedBy, string reference, string note);
+    Task<(bool Ok, string? Error)> SetGatewayPaymentIdAsync(int orderId, string gatewayPaymentId, string? payerReference = null);
+    Task<Order?> GetByGatewayPaymentIdAsync(string gatewayPaymentId);
+    Task<(bool Ok, string? Error)> ConfirmGatewayPaymentAsync(int orderId, PaymentMethod method, string transactionId, string gatewayName, string payerAccount = "");
     Task<(bool Ok, string? Error)> UpdateStatusAsync(int orderId, OrderStatus status);
 }
 

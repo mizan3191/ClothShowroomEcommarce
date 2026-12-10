@@ -18,7 +18,7 @@
     <div class="stat-card accent"><div class="s-label">Collected</div><div class="s-value">৳@_payments.Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">@_payments.Count payments</div></div>
     <div class="stat-card"><div class="s-label">Today</div><div class="s-value">৳@_payments.Where(p => p.PaidAt.ToLocalTime().Date == DateTime.Now.Date).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">@_payments.Count(p => p.PaidAt.ToLocalTime().Date == DateTime.Now.Date) transactions</div></div>
     <div class="stat-card"><div class="s-label">Cash</div><div class="s-value">৳@_payments.Where(p => p.Method == PaymentMethod.Cash).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">Counter &amp; delivery</div></div>
-    <div class="stat-card gold"><div class="s-label">Digital</div><div class="s-value">৳@_payments.Where(p => p.Method != PaymentMethod.Cash).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">Card, mobile &amp; bank</div></div>
+    <div class="stat-card gold"><div class="s-label">Digital</div><div class="s-value">৳@_payments.Where(p => p.Method != PaymentMethod.Cash).Sum(p => p.Amount).ToString("N0")</div><div class="s-meta">Card, bKash, Nagad &amp; bank</div></div>
 </div>
 
 <div class="data-card">
@@ -29,7 +29,7 @@
                 <option value="">All methods</option>
                 @foreach (var m in Enum.GetValues<PaymentMethod>())
                 {
-                    <option value="@m">@m</option>
+                    <option value="@m">@PaymentLabels.Staff(m)</option>
                 }
             </select>
             <input class="input" style="min-width:220px" placeholder="Search order / reference…" @bind="_search" @bind:event="oninput" />
@@ -50,7 +50,7 @@
                         <tr>
                             <td><a class="cell-main" href="/admin/order/@row.OrderId">@row.OrderNumber</a><div class="cell-sub">@row.Channel</div></td>
                             <td>@row.CustomerName</td>
-                            <td><span class="badge">@row.Method</span></td>
+                            <td><span class="badge">@PaymentLabels.Staff(row.Method)</span></td>
                             <td class="cell-sub">@(string.IsNullOrWhiteSpace(row.Reference) ? "—" : row.Reference)</td>
                             <td>@row.CollectedBy</td>
                             <td class="cell-sub">@row.PaidAt.ToLocalTime().ToString("dd MMM yyyy · hh:mm tt")</td>

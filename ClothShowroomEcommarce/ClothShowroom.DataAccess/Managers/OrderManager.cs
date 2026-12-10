@@ -23,6 +23,15 @@ public class OrderManager : IOrderManager
         if (request.Lines.Count == 0) return (null, "Cart is empty.");
         if (request.Lines.Any(l => l.Quantity <= 0)) return (null, "Invalid quantity.");
 
+        var onlinePayment = request.PaymentMethod is PaymentMethod.Bkash or PaymentMethod.Nagad;
+        if (onlinePayment && !request.UsePaymentGateway)
+        {
+            if (string.IsNullOrWhiteSpace(request.PaymentReference))
+                return (null, "Please enter the transaction ID from your bKash/Nagad payment.");
+            if (string.IsNullOrWhiteSpace(request.PaymentSender))
+                return (null, "Please enter the mobile number you paid from.");
+        }
+
         await using var tx = await _db.Database.BeginTransactionAsync();
         try
         {
@@ -57,6 +66,9 @@ public class OrderManager : IOrderManager
                 HandledBy = request.HandledBy.Trim(),
                 DeliveryCharge = Math.Max(0, request.DeliveryCharge),
                 Discount = Math.Max(0, request.Discount),
+                RequestedPaymentMethod = request.PaymentMethod,
+                PaymentSender = Truncate(request.PaymentSender?.Trim() ?? "", 40) ?? "",
+                PaymentReference = Truncate(request.PaymentReference?.Trim() ?? "", 80) ?? "",
             };
 
             decimal subtotal = 0;
@@ -113,6 +125,13 @@ public class OrderManager : IOrderManager
             order.Subtotal = subtotal;
             order.TotalAmount = Math.Max(0, subtotal + order.DeliveryCharge - order.Discount);
 
+            order.StatusEvents.Add(new OrderStatusEvent
+            {
+                Status = OrderStatus.Pending,
+                Note = "Order placed",
+                CreatedAt = order.CreatedAt
+            });
+
             _db.Orders.Add(order);
             _db.StockMovements.AddRange(movements);
             await _db.SaveChangesAsync();
@@ -127,7 +146,7 @@ public class OrderManager : IOrderManager
         }
     }
 
-    public Task<List<Order>> GetAllAsync(OrderChannel? channel = null, OrderStatus? status = null, string? search = null)
+    public Task<List<Order>> GetAllAsync(OrderChannel? channel = null, OrderStatus? status = null, string? search = null, DateTime? fromUtc = null, DateTime? toUtcExclusive = null)
     {
         var q = _db.Orders
             .Include(o => o.Customer)
@@ -138,6 +157,8 @@ public class OrderManager : IOrderManager
 
         if (channel.HasValue) q = q.Where(o => o.Channel == channel.Value);
         if (status.HasValue) q = q.Where(o => o.Status == status.Value);
+        if (fromUtc.HasValue) q = q.Where(o => o.CreatedAt >= fromUtc.Value);
+        if (toUtcExclusive.HasValue) q = q.Where(o => o.CreatedAt < toUtcExclusive.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -154,6 +175,32 @@ public class OrderManager : IOrderManager
     public Task<Order?> GetAsync(int id) =>
         _db.Orders.Include(o => o.Customer).Include(o => o.Items).Include(o => o.Payments)
             .AsNoTracking().FirstOrDefaultAsync(o => o.Id == id);
+
+    public Task<List<Order>> GetForCustomerAsync(int customerId) =>
+        _db.Orders
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .Include(o => o.StatusEvents)
+            .AsNoTracking()
+            .Where(o => o.CustomerId == customerId)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+    public Task<List<Order>> GetForTrackingAsync(string term)
+    {
+        term = (term ?? "").Trim();
+        return _db.Orders
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .Include(o => o.StatusEvents)
+            .AsNoTracking()
+            .Where(o =>
+                o.OrderNumber.Contains(term) ||
+                o.ContactName.Contains(term) ||
+                o.ContactPhone.Contains(term))
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+    }
 
     public async Task<(bool Ok, string? Error)> CollectPaymentAsync(
         int orderId, decimal amount, PaymentMethod method, string collectedBy, string reference, string note)
@@ -177,9 +224,78 @@ public class OrderManager : IOrderManager
         });
 
         if (paid + amount >= order.TotalAmount && order.Status == OrderStatus.Pending)
+        {
             order.Status = OrderStatus.Confirmed;
+            order.UpdatedAt = DateTime.UtcNow;
+            order.StatusEvents.Add(new OrderStatusEvent
+            {
+                Status = OrderStatus.Confirmed,
+                Note = "Payment received",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
 
         await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> SetGatewayPaymentIdAsync(int orderId, string gatewayPaymentId, string? payerReference = null)
+    {
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) return (false, "Order not found.");
+
+        order.GatewayPaymentId = Truncate(gatewayPaymentId?.Trim() ?? "", 120) ?? "";
+        if (!string.IsNullOrWhiteSpace(payerReference))
+            order.PaymentSender = Truncate(payerReference.Trim(), 40) ?? order.PaymentSender;
+
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public Task<Order?> GetByGatewayPaymentIdAsync(string gatewayPaymentId) =>
+        _db.Orders.Include(o => o.Payments)
+            .FirstOrDefaultAsync(o => o.GatewayPaymentId == gatewayPaymentId);
+
+    public async Task<(bool Ok, string? Error)> ConfirmGatewayPaymentAsync(
+        int orderId, PaymentMethod method, string transactionId, string gatewayName, string payerAccount = "")
+    {
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        var order = await _db.Orders.Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) return (false, "Order not found.");
+
+        var paid = order.Payments.Sum(p => p.Amount);
+        var due = order.TotalAmount - paid;
+        if (due <= 0) return (true, null); // already settled (idempotent callback)
+
+        _db.Payments.Add(new Payment
+        {
+            OrderId = order.Id,
+            Amount = due,
+            Method = method,
+            PaidAt = DateTime.UtcNow,
+            CollectedBy = gatewayName,
+            Reference = Truncate(transactionId?.Trim() ?? "", 100) ?? "",
+            Note = $"Paid via {gatewayName}"
+        });
+
+        order.PaymentReference = Truncate(transactionId?.Trim() ?? "", 80) ?? order.PaymentReference;
+        if (!string.IsNullOrWhiteSpace(payerAccount))
+            order.PaymentSender = Truncate(payerAccount.Trim(), 40) ?? order.PaymentSender;
+
+        if (order.Status == OrderStatus.Pending)
+        {
+            order.Status = OrderStatus.Confirmed;
+            order.UpdatedAt = DateTime.UtcNow;
+            order.StatusEvents.Add(new OrderStatusEvent
+            {
+                Status = OrderStatus.Confirmed,
+                Note = "Payment received",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
         return (true, null);
     }
 
@@ -270,6 +386,13 @@ public class OrderManager : IOrderManager
 
         order.Status = status;
         order.UpdatedAt = DateTime.UtcNow;
+        _db.OrderStatusEvents.Add(new OrderStatusEvent
+        {
+            OrderId = order.Id,
+            Status = status,
+            Note = status == OrderStatus.Cancelled ? "Order cancelled" : $"Status updated to {status}",
+            CreatedAt = order.UpdatedAt.Value
+        });
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
         if (stockChanged) _catalog.Invalidate();

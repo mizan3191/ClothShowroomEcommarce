@@ -131,6 +131,7 @@ public static class StaffPages
         if (p is "/admin/insights") return new[] { Insights };
         if (p is "/admin/categories") return new[] { Categories };
         if (p.StartsWith("/admin/suppliers")) return new[] { Suppliers };
+        if (p.StartsWith("/admin/purchase-invoice")) return new[] { Purchases };
         if (p.StartsWith("/admin/purchases")) return new[] { Purchases };
         if (p.StartsWith("/admin/stock-history")) return new[] { StockHistory };
         if (p is "/admin/customers") return new[] { Customers };

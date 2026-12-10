@@ -1,0 +1,146 @@
+@page "/account/register"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using Microsoft.AspNetCore.Http
+@inject ICustomerAccountManager Accounts
+
+<PageTitle>Create account — Clothique</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-visual">
+        <img src="/images/cotton-panjabi.svg" alt="Clothique showroom" />
+        <div class="auth-quote">
+            <span class="eyebrow" style="color:var(--gold-soft)">Join Clothique</span>
+            <h2>Create your showroom account.</h2>
+            <p>Save your details, check out faster and keep every order easy to find.</p>
+        </div>
+    </div>
+    <div class="auth-panel">
+        <div class="auth-card">
+            <a class="brand-lockup" href="/" style="margin-bottom:26px">
+                <span class="brand-mark">C</span>
+                <span>
+                    <span class="brand-name">CLOTHIQUE</span>
+                    <span class="brand-sub">Cloth Showroom</span>
+                </span>
+            </a>
+            <span class="eyebrow">New account</span>
+            <h1>Create account</h1>
+            <p class="sub">Register with your name, phone and a username you will remember.</p>
+
+            <form method="post" @formname="CustomerRegisterForm" data-enhance="false">
+                <AntiforgeryToken />
+                <div class="field">
+                    <label>Full name *</label>
+                    <input class="input" name="FullName" autocomplete="name" @bind="FullName" placeholder="e.g. Rahim Uddin" />
+                </div>
+                <div class="field">
+                    <label>Phone *</label>
+                    <input class="input" name="Phone" autocomplete="tel" @bind="Phone" placeholder="01XXXXXXXXX" />
+                </div>
+                <div class="field">
+                    <label>Email <span class="muted small">(optional)</span></label>
+                    <input class="input" type="email" name="Email" autocomplete="email" @bind="Email" placeholder="you@example.com" />
+                </div>
+                <div class="field">
+                    <label>Username *</label>
+                    <input class="input" name="Username" autocomplete="username" @bind="Username" placeholder="e.g. rahim_uddin" />
+                    <div class="cell-sub" style="margin-top:5px">Letters, numbers, dot, dash or underscore.</div>
+                </div>
+                <div class="field">
+                    <label>Password *</label>
+                    <input class="input" type="password" name="Password" autocomplete="new-password" @bind="Password" placeholder="At least 6 characters" />
+                </div>
+                <div class="field">
+                    <label>Confirm password *</label>
+                    <input class="input" type="password" name="ConfirmPassword" autocomplete="new-password" @bind="ConfirmPassword" placeholder="Repeat your password" />
+                </div>
+                @if (Error is not null)
+                {
+                    <div class="form-error">@Error</div>
+                }
+                <button type="submit" class="btn btn-block" style="margin-top:6px">Create my account</button>
+            </form>
+
+            <div class="auth-link" style="margin-top:18px">
+                Already have an account? <a href="/account/login?returnUrl=@Uri.EscapeDataString(ReturnUrl ?? "/")">Sign in</a>
+            </div>
+            <div class="auth-link"><a href="/">← Back to storefront</a></div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromForm(FormName = "CustomerRegisterForm")] public string FullName { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = "CustomerRegisterForm")] public string Phone { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = "CustomerRegisterForm")] public string Email { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = "CustomerRegisterForm")] public string Username { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = "CustomerRegisterForm")] public string Password { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = "CustomerRegisterForm")] public string ConfirmPassword { get; set; } = null!;
+    private string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        FullName ??= "";
+        Phone ??= "";
+        Email ??= "";
+        Username ??= "";
+        Password ??= "";
+        ConfirmPassword ??= "";
+        if (HttpContext is null || !HttpMethods.IsPost(HttpContext.Request.Method)) return;
+
+        if (Password != ConfirmPassword)
+        {
+            Error = "Passwords do not match.";
+            return;
+        }
+
+        var (customer, error) = await Accounts.RegisterAsync(FullName, Username, Password, Phone, Email);
+        if (customer is null)
+        {
+            Error = error ?? "Account could not be created.";
+            return;
+        }
+
+        var cleanUsername = Username.Trim().ToLowerInvariant();
+        var claims = new List<Claim>
+        {
+            new Claim(ClaimTypes.NameIdentifier, customer.Id.ToString()),
+            new Claim(ClaimTypes.Name, cleanUsername),
+            new Claim(ClaimTypes.GivenName, customer.FullName),
+            new Claim(ClaimTypes.Email, customer.Email ?? ""),
+            new Claim(ClaimTypes.MobilePhone, customer.Phone ?? ""),
+            new Claim(ClaimTypes.Role, "Customer")
+        };
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var properties = new AuthenticationProperties
+        {
+            IsPersistent = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddDays(30)
+        };
+
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity), properties);
+        HttpContext.Response.Redirect(GetSafeReturnUrl());
+    }
+
+    private string GetSafeReturnUrl()
+    {
+        var url = ReturnUrl;
+        if (!string.IsNullOrWhiteSpace(url)
+            && url.StartsWith('/')
+            && !url.StartsWith("//")
+            && !url.StartsWith("/account/login")
+            && !url.StartsWith("/account/register")
+            && !url.StartsWith("/login"))
+            return url;
+
+        return "/";
+    }
+}

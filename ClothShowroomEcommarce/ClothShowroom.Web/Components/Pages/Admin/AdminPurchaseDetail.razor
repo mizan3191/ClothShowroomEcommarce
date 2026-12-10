@@ -33,6 +33,7 @@ else
             </p>
         </div>
         <div class="row-actions">
+            <a class="btn btn-outline btn-sm" href="/admin/purchases/invoice/@_purchase.Id" target="_blank">Print invoice</a>
             <a class="btn btn-outline btn-sm" href="/admin/purchases/new">+ New purchase</a>
             <a class="btn btn-sm" href="/admin/purchases">All purchases</a>
         </div>
@@ -145,7 +146,7 @@ else
                                 <select class="select" @bind="_method">
                                     @foreach (var m in Enum.GetValues<PaymentMethod>())
                                     {
-                                        <option value="@m">@m</option>
+                                        <option value="@m">@PaymentLabels.Staff(m)</option>
                                     }
                                 </select>
                             </div>

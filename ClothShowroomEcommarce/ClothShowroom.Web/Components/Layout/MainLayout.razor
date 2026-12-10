@@ -63,9 +63,16 @@
                         <span>@DisplayName</span>
                     </a>
                 }
+                else if (_isCustomer)
+                {
+                    <a class="user-pill" href="/account" title="My account">
+                        <span class="avatar">@Initial</span>
+                        <span>@DisplayName</span>
+                    </a>
+                }
                 else
                 {
-                    <a class="btn btn-outline btn-sm" href="/login">Staff Login</a>
+                    <a class="btn btn-outline btn-sm" href="/account/login">Sign in</a>
                 }
             </div>
         </div>
@@ -98,6 +105,7 @@
                 <h4>Support</h4>
                 <a href="/track">Track Order</a>
                 <a href="/cart">Shopping Cart</a>
+                <a href="/account">My Account</a>
                 <a href="/login">Staff Login</a>
             </div>
             <div>
@@ -121,8 +129,9 @@
     private List<Category> _navCategories = new();
 
     private bool _isStaff => _user?.IsInRole("Admin") == true || _user?.IsInRole("Manager") == true || _user?.IsInRole("Cashier") == true;
+    private bool _isCustomer => _user?.IsInRole("Customer") == true;
     private string DisplayName =>
-        _user?.FindFirst(ClaimTypes.GivenName)?.Value ?? _user?.Identity?.Name ?? "Staff";
+        _user?.FindFirst(ClaimTypes.GivenName)?.Value ?? _user?.Identity?.Name ?? (_isCustomer ? "My account" : "Staff");
     private string Initial => DisplayName.Length > 0 ? DisplayName[0].ToString().ToUpperInvariant() : "S";
 
     protected override async Task OnInitializedAsync()

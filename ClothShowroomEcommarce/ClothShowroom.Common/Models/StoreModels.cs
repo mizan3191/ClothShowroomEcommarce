@@ -24,6 +24,11 @@ public class PlaceOrderRequest
     public Domain.Enums.OrderChannel Channel { get; set; } = Domain.Enums.OrderChannel.Online;
     public decimal DeliveryCharge { get; set; }
     public decimal Discount { get; set; }
+    public Domain.Enums.PaymentMethod PaymentMethod { get; set; } = Domain.Enums.PaymentMethod.Cash;
+    public string PaymentSender { get; set; } = "";
+    public string PaymentReference { get; set; } = "";
+    /// <summary>True when bKash/Nagad is paid through the hosted gateway after the order is created.</summary>
+    public bool UsePaymentGateway { get; set; }
     public List<PlaceOrderLine> Lines { get; set; } = new();
 }
 

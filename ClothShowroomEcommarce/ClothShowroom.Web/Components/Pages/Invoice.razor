@@ -1,81 +1,132 @@
-@page "/invoice/{Id:int}"
+﻿@page "/invoice/{Id:int}"
 @layout EmptyLayout
 @attribute [Authorize(Policy = "Staff")]
 @inject IOrderManager Orders
+@inject IJSRuntime JS
 
-<PageTitle>Invoice @_order?.OrderNumber — Clothique</PageTitle>
+<PageTitle>Invoice @(_order?.OrderNumber ?? "") — Clothique</PageTitle>
 
-<div style="max-width:820px;margin:30px auto;padding:0 16px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+<div class="receipt-shell">
+    <div class="receipt-toolbar no-print">
         <a class="btn btn-outline btn-sm" href="/admin/order/@Id">← Back to order</a>
-        <a class="btn btn-sm" href="/api/invoice/@Id/pdf" target="_blank">Download PDF</a>
+        <div class="row-actions">
+            <button class="btn btn-sm" @onclick="PrintAsync">Print</button>
+            <a class="btn btn-yellow btn-sm" href="/api/invoice/@Id/pdf" target="_blank">Download</a>
+        </div>
     </div>
 
-    @if (_order is null)
+    @if (_loading)
     {
-        <div class="empty-state"><div class="e-ico">◌</div><h3>Invoice not found</h3></div>
+        <div class="receipt-paper"><p class="muted" style="text-align:center">Loading invoice…</p></div>
+    }
+    else if (_order is null)
+    {
+        <div class="receipt-paper">
+            <div style="text-align:center;padding:24px 0">
+                <h3 style="margin-bottom:6px">Invoice not found</h3>
+                <p class="muted">This order does not exist.</p>
+            </div>
+        </div>
     }
     else
     {
-        <div class="card" style="padding:38px">
-            <div style="display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:22px">
-                <div class="brand-lockup">
-                    <span class="brand-mark">C</span>
-                    <span>
-                        <span class="brand-name">CLOTHIQUE</span>
-                        <span class="brand-sub">Cloth Showroom</span>
-                    </span>
-                </div>
-                <div style="text-align:right">
-                    <h1 style="font-size:1.9rem">Invoice</h1>
-                    <div class="muted small">@_order.OrderNumber</div>
-                    <div class="muted small">@_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
-                </div>
+        <div class="receipt-paper">
+            <div class="receipt-brand">
+                <div class="rb-name">CLOTHIQUE</div>
+                <div class="rb-sub">Cloth Showroom</div>
+                <div class="rb-meta">123 Showroom Road, Dhaka</div>
+                <div class="rb-meta">+880 1700 000000 · hello@clothique.local</div>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:22px 0">
-                <div>
-                    <div class="eyebrow">Billed to</div>
-                    <div class="cell-main" style="font-size:1.05rem;margin-top:6px">@_order.ContactName</div>
-                    <div class="muted small">@_order.ContactPhone</div>
-                    <div class="muted small">@_order.DeliveryAddress</div>
-                    <div class="muted small">@_order.City</div>
-                </div>
-                <div style="text-align:right">
-                    <div class="eyebrow" style="justify-content:flex-end">Showroom</div>
-                    <div class="small" style="margin-top:6px">123 Showroom Road, Dhaka</div>
-                    <div class="muted small">+880 1700 000000</div>
-                    <div class="muted small">hello@clothique.local</div>
-                </div>
+            <div class="receipt-title">Sales Invoice</div>
+
+            <div class="receipt-meta">
+                <div class="receipt-meta-row"><span class="k">Invoice No</span><span class="v">@_order.OrderNumber</span></div>
+                <div class="receipt-meta-row"><span class="k">Date</span><span class="v">@_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</span></div>
+                <div class="receipt-meta-row"><span class="k">Order Type</span><span class="v">@_order.Channel</span></div>
+                <div class="receipt-meta-row"><span class="k">Status</span><span class="v">@_order.Status</span></div>
+                <div class="receipt-meta-row"><span class="k">Payment</span><span class="v">@_order.PaymentState</span></div>
+                <div class="receipt-meta-row"><span class="k">Method</span><span class="v">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span></div>
+                @if (PaymentLabels.IsOnline(_order.RequestedPaymentMethod))
+                {
+                    <div class="receipt-meta-row"><span class="k">Sender</span><span class="v">@(string.IsNullOrWhiteSpace(_order.PaymentSender) ? "—" : _order.PaymentSender)</span></div>
+                    <div class="receipt-meta-row"><span class="k">TrxID</span><span class="v">@(string.IsNullOrWhiteSpace(_order.PaymentReference) ? "—" : _order.PaymentReference)</span></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_order.HandledBy))
+                {
+                    <div class="receipt-meta-row"><span class="k">Served by</span><span class="v">@_order.HandledBy</span></div>
+                }
             </div>
 
-            <table class="data-table">
-                <thead><tr><th>Item</th><th>Options</th><th>Price</th><th>Qty</th><th class="text-right">Line</th></tr></thead>
+            <div class="receipt-meta" style="padding-top:0">
+                <div class="receipt-meta-row"><span class="k">Customer</span><span class="v">@_order.ContactName</span></div>
+                @if (!string.IsNullOrWhiteSpace(_order.ContactPhone))
+                {
+                    <div class="receipt-meta-row"><span class="k">Phone</span><span class="v">@_order.ContactPhone</span></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_order.DeliveryAddress) || !string.IsNullOrWhiteSpace(_order.City))
+                {
+                    <div class="receipt-meta-row">
+                        <span class="k">Address</span>
+                        <span class="v">@_order.DeliveryAddress@(!string.IsNullOrWhiteSpace(_order.City) ? $", {_order.City}" : "")</span>
+                    </div>
+                }
+            </div>
+
+            <table class="receipt-table">
+                <thead>
+                    <tr>
+                        <th>Item</th>
+                        <th class="num">Qty × Price</th>
+                    </tr>
+                </thead>
                 <tbody>
                     @foreach (var i in _order.Items)
                     {
                         <tr>
-                            <td><div class="cell-main">@i.ProductName</div><div class="cell-sub">@i.Sku</div></td>
-                            <td>@i.Options</td>
-                            <td>৳@i.UnitPrice.ToString("N0")</td>
-                            <td>@i.Quantity</td>
-                            <td class="text-right amount-strong">৳@i.LineTotal.ToString("N0")</td>
+                            <td>
+                                <div class="receipt-item-name">@i.ProductName</div>
+                                <div class="receipt-item-sub">@OptionLabel(i)@(string.IsNullOrWhiteSpace(i.Sku) ? "" : $" · {i.Sku}")</div>
+                            </td>
+                            <td class="num">@i.Quantity × ৳@i.UnitPrice.ToString("N0") = <strong>৳@i.LineTotal.ToString("N0")</strong></td>
                         </tr>
                     }
                 </tbody>
             </table>
 
-            <div style="max-width:320px;margin-left:auto;margin-top:18px">
-                <div class="summary-row"><span>Subtotal</span><span>৳@_order.Subtotal.ToString("N0")</span></div>
-                <div class="summary-row"><span>Delivery</span><span>৳@_order.DeliveryCharge.ToString("N0")</span></div>
-                <div class="summary-row"><span>Discount</span><span>− ৳@_order.Discount.ToString("N0")</span></div>
-                <div class="summary-row total"><span>Total</span><span>৳@_order.TotalAmount.ToString("N0")</span></div>
-                <div class="summary-row"><span>Paid</span><span>৳@_order.PaidAmount.ToString("N0")</span></div>
-                <div class="summary-row"><span>Due</span><span>৳@_order.DueAmount.ToString("N0")</span></div>
+            <div class="receipt-totals">
+                <div><span>Subtotal</span><span>৳@_order.Subtotal.ToString("N0")</span></div>
+                <div><span>Delivery</span><span>৳@_order.DeliveryCharge.ToString("N0")</span></div>
+                @if (_order.Discount > 0)
+                {
+                    <div><span>Discount</span><span>- ৳@_order.Discount.ToString("N0")</span></div>
+                }
+                <div class="grand"><span>Grand Total</span><span>৳@_order.TotalAmount.ToString("N0")</span></div>
+                <div class="paid"><span>Paid</span><span>৳@_order.PaidAmount.ToString("N0")</span></div>
+                <div class="@(_order.DueAmount > 0 ? "due" : "")"><span>Due</span><span>৳@_order.DueAmount.ToString("N0")</span></div>
+                @if (_order.PaidAmount > _order.TotalAmount)
+                {
+                    <div><span>Change</span><span>৳@(_order.PaidAmount - _order.TotalAmount).ToString("N0")</span></div>
+                }
             </div>
 
-            <div style="text-align:center;margin-top:30px;color:var(--muted);font-size:.82rem">
-                Thank you for shopping with Clothique. Exchange within 7 days with receipt.
+            @if (_order.Payments.Count > 0)
+            {
+                <div class="receipt-payments">
+                    <h4>Payment details</h4>
+                    @foreach (var p in _order.Payments.OrderBy(p => p.PaidAt))
+                    {
+                        <div class="receipt-payment-row">
+                            <span>@PaymentLabels.Staff(p.Method) · @p.PaidAt.ToLocalTime().ToString("dd MMM, hh:mm tt")</span>
+                            <span>৳@p.Amount.ToString("N0")</span>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="receipt-footer">
+                <div class="thanks">Thank you for shopping with Clothique</div>
+                <div>Exchange within 7 days with receipt.</div>
             </div>
         </div>
     }
@@ -84,6 +135,24 @@
 @code {
     [Parameter] public int Id { get; set; }
     private Order? _order;
+    private bool _loading = true;
 
-    protected override async Task OnInitializedAsync() => _order = await Orders.GetAsync(Id);
+    protected override async Task OnInitializedAsync()
+    {
+        _order = await Orders.GetAsync(Id);
+        _loading = false;
+    }
+
+    private static string OptionLabel(OrderItem i)
+    {
+        if (!string.IsNullOrWhiteSpace(i.Options)) return i.Options;
+        var parts = new[] { i.Sku }.Where(x => !string.IsNullOrWhiteSpace(x));
+        return string.Join(" · ", parts);
+    }
+
+    private async Task PrintAsync()
+    {
+        try { await JS.InvokeVoidAsync("window.print"); } catch { }
+    }
 }
+

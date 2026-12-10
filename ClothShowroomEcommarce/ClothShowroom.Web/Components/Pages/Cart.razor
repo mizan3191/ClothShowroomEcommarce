@@ -57,6 +57,12 @@
                     <div class="summary-row" style="color:var(--gold);font-size:.8rem"><span>Add ৳@((2000 - CartSvc.Total).ToString("N0")) for free delivery</span><span></span></div>
                 }
                 <div class="summary-row total"><span>Total</span><span>৳@((CartSvc.Total + Delivery).ToString("N0"))</span></div>
+                <div class="pay-accept">
+                    <span class="pa-label">We accept</span>
+                    <span class="pay-inline cod">Cash on Delivery</span>
+                    <span class="pay-inline bkash">bKash</span>
+                    <span class="pay-inline nagad">Nagad</span>
+                </div>
                 <a class="btn" href="/checkout">Proceed to checkout</a>
                 <a class="btn btn-ghost" href="/products" style="margin-top:8px">Continue shopping</a>
             </div>

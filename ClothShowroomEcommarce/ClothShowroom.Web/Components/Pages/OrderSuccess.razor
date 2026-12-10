@@ -1,5 +1,8 @@
 @page "/order-success/{Id:int}"
+@using Microsoft.Extensions.Options
 @inject IOrderManager Orders
+@inject IOptions<PaymentSettings> PaymentOptions
+@inject IOptions<PaymentGatewaySettings> GatewayOptions
 
 <PageTitle>Order confirmed — Clothique</PageTitle>
 
@@ -16,9 +19,80 @@
             <h1>Thank you, @FirstName!</h1>
             <p class="muted">Your order has been placed successfully. Our showroom team will contact you shortly to confirm delivery.</p>
             <div class="order-number-chip">@_order.OrderNumber</div>
+            <div class="summary-row"><span>Payment method</span><span class="pay-inline @PaymentLabels.BrandClass(_order.RequestedPaymentMethod)">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span></div>
             <div class="summary-row"><span>Total</span><span class="amount-strong">৳@_order.TotalAmount.ToString("N0")</span></div>
             <div class="summary-row"><span>Paid</span><span>৳@_order.PaidAmount.ToString("N0")</span></div>
-            <div class="summary-row total"><span>Due on delivery</span><span>৳@_order.DueAmount.ToString("N0")</span></div>
+            <div class="summary-row total">
+                <span>@(_order.RequestedPaymentMethod == PaymentMethod.Cash ? "Due on delivery" : "Due")</span>
+                <span>৳@_order.DueAmount.ToString("N0")</span>
+            </div>
+
+            @if (PaidOnline)
+            {
+                <div class="pay-pending cod">
+                    <div class="pp-head">
+                        <span class="pi-brand">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span>
+                        <strong>Payment received</strong>
+                    </div>
+                    <p>
+                        We received <strong>৳@_order.PaidAmount.ToString("N0")</strong> via @PaymentLabels.Customer(_order.RequestedPaymentMethod).
+                        @if (!string.IsNullOrWhiteSpace(_order.PaymentReference))
+                        {
+                            <text>Transaction ID: <strong>@_order.PaymentReference</strong>.</text>
+                        }
+                    </p>
+                </div>
+            }
+            else if (GatewayFailed)
+            {
+                <div class="pay-pending failed">
+                    <div class="pp-head"><span class="pi-brand">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span><strong>@FailedTitle</strong></div>
+                    <p>@FailedMessage Your order is saved — you can complete the payment now.</p>
+                    <a class="btn btn-sm" href="/payment/start/@_order.Id" style="margin-top:8px">Pay ৳@_order.DueAmount.ToString("N0") now</a>
+                </div>
+            }
+            else if (_order.RequestedPaymentMethod == PaymentMethod.Cash)
+            {
+                <div class="pay-pending cod">
+                    <div class="pp-head"><span class="pi-brand cod">Cash on Delivery</span><strong>Pay when it arrives</strong></div>
+                    <p>Please keep <strong>৳@_order.DueAmount.ToString("N0")</strong> ready for the delivery rider.</p>
+                </div>
+            }
+            else if (_order.AwaitingOnlinePayment)
+            {
+                @if (GatewayMode)
+                {
+                    <div class="pay-pending @PaymentLabels.BrandClass(_order.RequestedPaymentMethod)">
+                        <div class="pp-head">
+                            <span class="pi-brand">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span>
+                            <strong>Payment not completed yet</strong>
+                        </div>
+                        <p>Complete the payment on @PaymentLabels.Customer(_order.RequestedPaymentMethod)'s secure page to confirm this order.</p>
+                        <a class="btn btn-sm" href="/payment/start/@_order.Id" style="margin-top:8px">Pay ৳@_order.DueAmount.ToString("N0") now</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="pay-pending @PaymentLabels.BrandClass(_order.RequestedPaymentMethod)">
+                        <div class="pp-head">
+                            <span class="pi-brand">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span>
+                            <strong>Payment verification pending</strong>
+                        </div>
+                        <p>
+                            Send <strong>৳@_order.TotalAmount.ToString("N0")</strong> to
+                            <strong>@PaymentOptions.Value.NumberFor(_order.RequestedPaymentMethod)</strong>
+                            (@PaymentOptions.Value.MerchantName) using <strong>Send Money</strong>, then our team will verify your TrxID
+                            @if (!string.IsNullOrWhiteSpace(_order.PaymentReference))
+                            {
+                                <text><strong>@_order.PaymentReference</strong></text>
+                            }
+                            and confirm the order.
+                        </p>
+                        <div class="pp-hint">Keep your @PaymentLabels.Customer(_order.RequestedPaymentMethod) confirmation message until the order is confirmed.</div>
+                    </div>
+                }
+            }
+
             <div class="success-actions">
                 <a class="btn" href="/track">Track this order</a>
                 <a class="btn btn-outline" href="/products">Continue shopping</a>
@@ -29,8 +103,30 @@
 
 @code {
     [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "pay")] public string? PayStatus { get; set; }
+
     private Order? _order;
     private string FirstName => (_order?.ContactName ?? "there").Split(' ').FirstOrDefault() ?? "there";
+
+    private bool GatewayMode => !GatewayOptions.Value.Mode.Equals("Manual", StringComparison.OrdinalIgnoreCase);
+    private bool PaidOnline => PaymentLabels.IsOnline(_order?.RequestedPaymentMethod ?? PaymentMethod.Cash) && _order?.PaidAmount > 0;
+    private bool GatewayFailed => PayStatus is "failed" or "cancel" or "error" or "invalid" && _order?.DueAmount > 0;
+
+    private string FailedTitle => PayStatus switch
+    {
+        "cancel" => "Payment cancelled",
+        "invalid" => "Payment could not be verified",
+        "error" => "Payment gateway error",
+        _ => "Payment failed"
+    };
+
+    private string FailedMessage => PayStatus switch
+    {
+        "cancel" => "You cancelled the payment on the gateway.",
+        "invalid" => "We could not match the gateway response to this order.",
+        "error" => "The gateway could not be reached.",
+        _ => "The gateway did not complete the payment."
+    };
 
     protected override async Task OnInitializedAsync() => _order = await Orders.GetAsync(Id);
 }

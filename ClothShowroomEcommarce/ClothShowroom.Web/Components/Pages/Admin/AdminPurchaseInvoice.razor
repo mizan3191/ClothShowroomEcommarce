@@ -1,0 +1,155 @@
+﻿@page "/admin/purchases/invoice/{Id:int}"
+@page "/admin/purchase-invoice/{Id:int}"
+@layout EmptyLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject IPurchaseManager Purchases
+@inject IJSRuntime JS
+
+<PageTitle>Purchase Invoice @(_purchase?.PurchaseNumber ?? "") — Clothique Staff</PageTitle>
+
+<div class="receipt-shell">
+    <div class="receipt-toolbar no-print">
+        <a class="btn btn-outline btn-sm" href="/admin/purchases/@Id">← Back to purchase</a>
+        <div class="row-actions">
+            <button class="btn btn-sm" @onclick="PrintAsync">Print</button>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="receipt-paper"><p class="muted" style="text-align:center">Loading purchase invoice…</p></div>
+    }
+    else if (_purchase is null)
+    {
+        <div class="receipt-paper">
+            <div style="text-align:center;padding:24px 0">
+                <h3 style="margin-bottom:6px">Purchase not found</h3>
+                <p class="muted">This purchase record does not exist.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="receipt-paper">
+            <div class="receipt-brand">
+                <div class="rb-name">CLOTHIQUE</div>
+                <div class="rb-sub">Cloth Showroom</div>
+                <div class="rb-meta">123 Showroom Road, Dhaka</div>
+                <div class="rb-meta">+880 1700 000000 · hello@clothique.local</div>
+            </div>
+
+            <div class="receipt-title">Purchase / Stock-In Slip</div>
+
+            <div class="receipt-meta">
+                <div class="receipt-meta-row"><span class="k">Purchase No</span><span class="v">@_purchase.PurchaseNumber</span></div>
+                <div class="receipt-meta-row"><span class="k">Date</span><span class="v">@_purchase.PurchaseDate.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</span></div>
+                @if (!string.IsNullOrWhiteSpace(_purchase.InvoiceNumber))
+                {
+                    <div class="receipt-meta-row"><span class="k">Supplier Bill</span><span class="v">@_purchase.InvoiceNumber</span></div>
+                }
+                <div class="receipt-meta-row"><span class="k">Payment</span><span class="v">@_purchase.PaymentState</span></div>
+                @if (!string.IsNullOrWhiteSpace(_purchase.PurchasedBy))
+                {
+                    <div class="receipt-meta-row"><span class="k">Purchased by</span><span class="v">@_purchase.PurchasedBy</span></div>
+                }
+            </div>
+
+            <div class="receipt-meta" style="padding-top:0">
+                <div class="receipt-meta-row"><span class="k">Supplier</span><span class="v">@(_purchase.Supplier?.Name ?? "—")</span></div>
+                @if (!string.IsNullOrWhiteSpace(_purchase.Supplier?.CompanyName))
+                {
+                    <div class="receipt-meta-row"><span class="k">Company</span><span class="v">@_purchase.Supplier!.CompanyName</span></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_purchase.Supplier?.Phone))
+                {
+                    <div class="receipt-meta-row"><span class="k">Phone</span><span class="v">@_purchase.Supplier!.Phone</span></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_purchase.Supplier?.Address))
+                {
+                    <div class="receipt-meta-row"><span class="k">Address</span><span class="v">@_purchase.Supplier!.Address</span></div>
+                }
+            </div>
+
+            <table class="receipt-table">
+                <thead>
+                    <tr>
+                        <th>Item / Variant</th>
+                        <th class="num">Qty × Cost</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var i in _purchase.Items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="receipt-item-name">@i.ProductName</div>
+                                <div class="receipt-item-sub">@i.Color / @i.Size@(string.IsNullOrWhiteSpace(i.Sku) ? "" : $" · {i.Sku}")</div>
+                            </td>
+                            <td class="num">@i.Quantity × ৳@i.UnitCost.ToString("N0") = <strong>৳@i.LineTotal.ToString("N0")</strong></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="receipt-totals">
+                <div><span>Subtotal</span><span>৳@_purchase.Subtotal.ToString("N0")</span></div>
+                @if (_purchase.OtherCost > 0)
+                {
+                    <div><span>Other cost</span><span>+ ৳@_purchase.OtherCost.ToString("N0")</span></div>
+                }
+                @if (_purchase.Discount > 0)
+                {
+                    <div><span>Discount</span><span>- ৳@_purchase.Discount.ToString("N0")</span></div>
+                }
+                <div class="grand"><span>Grand Total</span><span>৳@_purchase.TotalAmount.ToString("N0")</span></div>
+                <div class="paid"><span>Paid</span><span>৳@_purchase.PaidAmount.ToString("N0")</span></div>
+                <div class="@(_purchase.DueAmount > 0 ? "due" : "")"><span>Due</span><span>৳@_purchase.DueAmount.ToString("N0")</span></div>
+            </div>
+
+            @if (_purchase.Payments.Count > 0)
+            {
+                <div class="receipt-payments">
+                    <h4>Supplier payments</h4>
+                    @foreach (var p in _purchase.Payments.OrderBy(p => p.PaidAt))
+                    {
+                        <div class="receipt-payment-row">
+                            <span>@p.Method · @p.PaidAt.ToLocalTime().ToString("dd MMM, hh:mm tt")@(string.IsNullOrWhiteSpace(p.Reference) ? "" : $" · {p.Reference}")</span>
+                            <span>৳@p.Amount.ToString("N0")</span>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_purchase.Note))
+            {
+                <div class="receipt-payments">
+                    <h4>Note</h4>
+                    <div style="font-size:.78rem;color:var(--ink-soft)">@_purchase.Note</div>
+                </div>
+            }
+
+            <div class="receipt-footer">
+                <div class="thanks">Stock received — Clothique</div>
+                <div>Internal purchase record. Keep for accounts.</div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private Purchase? _purchase;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _purchase = await Purchases.GetAsync(Id);
+        _loading = false;
+    }
+
+    private async Task PrintAsync()
+    {
+        try { await JS.InvokeVoidAsync("window.print"); } catch { }
+    }
+}
+

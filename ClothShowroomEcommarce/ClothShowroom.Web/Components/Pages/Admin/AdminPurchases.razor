@@ -1,10 +1,10 @@
-@page "/admin/purchases"
+﻿@page "/admin/purchases"
 @layout AdminLayout
 @attribute [Authorize(Policy = "PageAccess")]
 @inject IPurchaseManager Purchases
 @inject ISupplierManager Suppliers
 
-<PageTitle>Purchases — Clothique Staff</PageTitle>
+<PageTitle>Purchases Clothique Staff</PageTitle>
 
 <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
     <div>
@@ -25,9 +25,9 @@
 
 <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
     <div class="stat-card"><div class="s-label">Purchases</div><div class="s-value">@_all.Count</div><div class="s-meta">@_all.Sum(p => p.TotalQuantity) units stocked</div></div>
-    <div class="stat-card accent"><div class="s-label">Total cost</div><div class="s-value">৳@_all.Sum(p => p.TotalAmount).ToString("N0")</div><div class="s-meta">Across all suppliers</div></div>
-    <div class="stat-card"><div class="s-label">Paid</div><div class="s-value">৳@_all.Sum(p => p.PaidAmount).ToString("N0")</div><div class="s-meta">@_all.Count(p => p.PaymentState == PaymentStatus.Paid) settled</div></div>
-    <div class="stat-card gold"><div class="s-label">Due</div><div class="s-value">৳@_all.Sum(p => p.DueAmount).ToString("N0")</div><div class="s-meta">@_all.Count(p => p.DueAmount > 0) with balance</div></div>
+    <div class="stat-card accent"><div class="s-label">Total cost</div><div class="s-value">@_all.Sum(p => p.TotalAmount).ToString("N0")</div><div class="s-meta">Across all suppliers</div></div>
+    <div class="stat-card"><div class="s-label">Paid</div><div class="s-value">@_all.Sum(p => p.PaidAmount).ToString("N0")</div><div class="s-meta">@_all.Count(p => p.PaymentState == PaymentStatus.Paid) settled</div></div>
+    <div class="stat-card gold"><div class="s-label">Due</div><div class="s-value">@_all.Sum(p => p.DueAmount).ToString("N0")</div><div class="s-meta">@_all.Count(p => p.DueAmount > 0) with balance</div></div>
 </div>
 
 <div class="data-card">
@@ -47,14 +47,14 @@
                 <option value="Partial">Partial</option>
                 <option value="Paid">Paid</option>
             </select>
-            <input class="input" style="min-width:220px" placeholder="Search PO#, bill#, product, colour…" @bind="_search" @bind:event="oninput" />
+            <input class="input" style="min-width:220px" placeholder="Search PO#, bill#, product, colour" @bind="_search" @bind:event="oninput" />
         </div>
     </div>
 
     @if (_filtered.Count == 0)
     {
         <div class="table-empty">
-            <div class="e-ico">◫</div>
+            <div class="e-ico"></div>
             <strong>No purchases recorded yet</strong>
             <p class="small">Record your first supplier purchase to increase size &amp; colour stock automatically.</p>
             <a class="btn btn-sm" href="/admin/purchases/new" style="margin-top:12px">New purchase</a>
@@ -68,7 +68,7 @@
                     <tr>
                         <th>Purchase #</th>
                         <th>Supplier</th>
-                        <th>Items (Size · Colour)</th>
+                        <th>Items (Size A· Colour)</th>
                         <th>Qty</th>
                         <th>Total</th>
                         <th>Payment</th>
@@ -88,7 +88,7 @@
                                 }
                             </td>
                             <td>
-                                <div class="cell-main">@(p.Supplier?.Name ?? "—")</div>
+                                <div class="cell-main">@(p.Supplier?.Name ?? "")</div>
                                 @if (!string.IsNullOrWhiteSpace(p.Supplier?.CompanyName))
                                 {
                                     <div class="cell-sub">@p.Supplier!.CompanyName</div>
@@ -98,7 +98,7 @@
                                 <div style="display:flex;gap:5px;flex-wrap:wrap;max-width:320px">
                                     @foreach (var item in p.Items.Take(4))
                                     {
-                                        <span class="badge">@item.ProductName (@item.Size/@item.Color ×@item.Quantity)</span>
+                                        <span class="badge">@item.ProductName (@item.Size/@item.Color Ã—@item.Quantity)</span>
                                     }
                                     @if (p.Items.Count > 4)
                                     {
@@ -108,15 +108,20 @@
                             </td>
                             <td><strong>@p.TotalQuantity</strong></td>
                             <td>
-                                <div class="amount-strong">৳@p.TotalAmount.ToString("N0")</div>
+                                <div class="amount-strong">@p.TotalAmount.ToString("N0")</div>
                                 @if (p.DueAmount > 0)
                                 {
-                                    <div class="cell-sub">Due ৳@p.DueAmount.ToString("N0")</div>
+                                    <div class="cell-sub">Due @p.DueAmount.ToString("N0")</div>
                                 }
                             </td>
                             <td><span class="badge badge-@p.PaymentState.ToString().ToLower()">@p.PaymentState</span></td>
                             <td class="cell-sub">@p.PurchaseDate.ToLocalTime().ToString("dd MMM yyyy")</td>
-                            <td><a class="btn btn-outline btn-sm" href="/admin/purchases/@p.Id">Details</a></td>
+                            <td>
+                                <div class="row-actions">
+                                    <a class="btn btn-outline btn-sm" href="/admin/purchases/@p.Id">Details</a>
+                                    <a class="btn btn-yellow btn-sm" href="/admin/purchases/invoice/@p.Id" target="_blank" title="Download purchase invoice">Download</a>
+                                </div>
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -156,3 +161,4 @@
         _all = await Purchases.GetAllAsync();
     }
 }
+

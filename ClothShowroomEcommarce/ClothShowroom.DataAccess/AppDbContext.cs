@@ -39,8 +39,10 @@ public class AppDbContext : DbContext
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<StoredImage> StoredImages => Set<StoredImage>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerAccount> CustomerAccounts => Set<CustomerAccount>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderStatusEvent> OrderStatusEvents => Set<OrderStatusEvent>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
@@ -276,9 +278,19 @@ public class AppDbContext : DbContext
             e.Property(x => x.Notes).HasMaxLength(500);
         });
 
-        modelBuilder.Entity<Order>(e =>
+        modelBuilder.Entity<CustomerAccount>(e =>
         {
-            e.Property(x => x.OrderNumber).HasMaxLength(40);
+            e.Property(x => x.Username).HasMaxLength(80).IsRequired();
+            e.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
+            e.HasIndex(x => x.Username).IsUnique();
+            e.HasIndex(x => x.CustomerId).IsUnique();
+            e.HasOne(x => x.Customer).WithOne()
+                .HasForeignKey<CustomerAccount>(x => x.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Order>(e =>
+        {            e.Property(x => x.OrderNumber).HasMaxLength(40);
             e.Property(x => x.Subtotal).HasPrecision(18, 2);
             e.Property(x => x.DeliveryCharge).HasPrecision(18, 2);
             e.Property(x => x.Discount).HasPrecision(18, 2);
@@ -292,6 +304,10 @@ public class AppDbContext : DbContext
             e.Property(x => x.VisitorKey).HasMaxLength(80);
             e.Property(x => x.Note).HasMaxLength(500);
             e.Property(x => x.HandledBy).HasMaxLength(120);
+            e.Property(x => x.PaymentSender).HasMaxLength(40);
+            e.Property(x => x.PaymentReference).HasMaxLength(80);
+            e.Property(x => x.GatewayPaymentId).HasMaxLength(120);
+            e.HasIndex(x => x.GatewayPaymentId);
             e.HasIndex(x => x.OrderNumber).IsUnique();
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
         });
@@ -313,6 +329,13 @@ public class AppDbContext : DbContext
             e.Property(x => x.Reference).HasMaxLength(120);
             e.Property(x => x.Note).HasMaxLength(500);
             e.HasOne<Order>().WithMany(o => o.Payments).HasForeignKey(x => x.OrderId);
+        });
+
+        modelBuilder.Entity<OrderStatusEvent>(e =>
+        {
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.HasOne<Order>().WithMany(o => o.StatusEvents).HasForeignKey(x => x.OrderId);
+            e.HasIndex(x => new { x.OrderId, x.CreatedAt });
         });
 
         modelBuilder.Entity<AppUser>(e =>

@@ -1,73 +1,229 @@
 @page "/track"
+@using System.Security.Claims
 @inject IOrderManager Orders
+@inject AuthenticationStateProvider AuthState
 
 <PageTitle>Track order — Clothique</PageTitle>
 
 <div class="wrap">
     <div class="page-head">
         <span class="eyebrow">Order tracking</span>
-        <h1>Where is my order?</h1>
-        <p>Enter your order number or the phone number used at checkout.</p>
+        <h1>@(IsSignedIn ? "My orders" : "Where is my order?")</h1>
+        <p>
+            @if (IsSignedIn)
+            {
+                <text>Every order on your account, with a live timeline of each step.</text>
+            }
+            else
+            {
+                <text>Enter your order number or the phone number used at checkout.</text>
+            }
+        </p>
     </div>
 
-    <div class="card form-card" style="max-width:620px;margin-bottom:26px">
-        <div class="inline-form">
-            <div class="field" style="flex:1">
-                <label>Order number or phone</label>
-                <input class="input" @bind="_query" @onkeyup="OnKey" placeholder="CS-20261207-0001 or 01XXXXXXXXX" />
-            </div>
-            <button class="btn" @onclick="Search" disabled="@_searching">Track order</button>
-        </div>
-        @if (_searched && _results.Count == 0)
-        {
-            <div class="form-error" style="margin-top:14px">No orders found. Please check the number and try again.</div>
-        }
-    </div>
-
-    @if (_results.Count > 0)
+    @if (!IsSignedIn)
     {
-        <div class="data-card" style="margin-bottom:40px">
-            <div class="table-scroll">
-                <table class="data-table">
-                    <thead>
-                        <tr><th>Order</th><th>Placed</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var o in _results)
-                        {
-                            <tr>
-                                <td>
-                                    <div class="cell-main">@o.OrderNumber</div>
-                                    <div class="cell-sub">@o.ContactName</div>
-                                </td>
-                                <td>@o.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
-                                <td>@o.ItemCount item@(o.ItemCount == 1 ? "" : "s")</td>
-                                <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
-                                <td><span class="badge badge-@o.PaymentState.ToString().ToLower()">@o.PaymentState</span></td>
-                                <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+        <div class="card form-card" style="max-width:620px;margin-bottom:26px">
+            <div class="inline-form">
+                <div class="field" style="flex:1">
+                    <label>Order number or phone</label>
+                    <input class="input" @bind="_query" @onkeyup="OnKey" placeholder="CS-20261207-0001 or 01XXXXXXXXX" />
+                </div>
+                <button class="btn" @onclick="Search" disabled="@_searching">Track order</button>
             </div>
+            @if (_searched && _orders.Count == 0)
+            {
+                <div class="form-error" style="margin-top:14px">No orders found. Please check the number and try again.</div>
+            }
+            <div class="track-hint">
+                <span>Have an account?</span>
+                <a href="/account/login?returnUrl=%2Ftrack">Sign in</a> to see all your orders and their timeline in one place.
+            </div>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="card" style="padding:30px"><p class="muted">Loading your orders…</p></div>
+    }
+    else if (IsSignedIn && _orders.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="e-ico">🛍</div>
+            <h3>No orders yet</h3>
+            <p>Orders placed with this account will appear here with a live timeline.</p>
+            <a class="btn" href="/products">Start shopping</a>
+        </div>
+    }
+    else if (_orders.Count > 0)
+    {
+        <div class="track-layout">
+            <aside class="track-orders card">
+                <div class="track-orders-head">
+                    <h3>@(IsSignedIn ? "Order history" : "Results")</h3>
+                    <span class="muted small">@_orders.Count order@(_orders.Count == 1 ? "" : "s")</span>
+                </div>
+                <div class="track-list">
+                    @foreach (var o in _orders)
+                    {
+                        <button type="button"
+                                class="track-order @(_selected?.Id == o.Id ? "active" : "")"
+                                @onclick="() => Select(o)">
+                            <div class="to-top">
+                                <span class="to-num">@o.OrderNumber</span>
+                                <span class="badge badge-@o.Status.ToString().ToLower()">@StatusLabel(o.Status)</span>
+                            </div>
+                            <div class="to-meta">
+                                @o.CreatedAt.ToLocalTime().ToString("dd MMM yyyy") · @o.ItemCount item@(o.ItemCount == 1 ? "" : "s")
+                            </div>
+                            <div class="to-bottom">
+                                <span class="amount-strong">৳@o.TotalAmount.ToString("N0")</span>
+                                <span class="pay-inline @PaymentLabels.BrandClass(o.RequestedPaymentMethod)">@PaymentLabels.Customer(o.RequestedPaymentMethod)</span>
+                            </div>
+                        </button>
+                    }
+                </div>
+            </aside>
+
+            @if (_selected is not null)
+            {
+                var order = _selected;
+                <section class="track-detail card">
+                    <div class="td-head">
+                        <div>
+                            <span class="eyebrow">Order timeline</span>
+                            <h2>@order.OrderNumber</h2>
+                            <p class="muted small">Placed @order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</p>
+                        </div>
+                        <div class="td-head-side">
+                            <span class="badge badge-@order.Status.ToString().ToLower()">@StatusLabel(order.Status)</span>
+                            <span class="amount-strong">৳@order.TotalAmount.ToString("N0")</span>
+                        </div>
+                    </div>
+
+                    <div class="timeline">
+                        @foreach (var step in _timeline)
+                        {
+                            <div class="tl-item @step.Tone @(step.Current ? "current" : "") @(step.Pending ? "pending" : "")">
+                                <span class="tl-dot"></span>
+                                <div class="tl-body">
+                                    <div class="tl-title">@step.Title</div>
+                                    <div class="tl-detail">@step.Detail</div>
+                                    @if (step.When is not null)
+                                    {
+                                        <div class="tl-when">@step.When.Value.ToLocalTime().ToString("dd MMM yyyy, h:mm tt")</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="td-items">
+                        <h4>Items in this order</h4>
+                        @foreach (var item in order.Items)
+                        {
+                            <div class="td-item">
+                                @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
+                                {
+                                    <img src="@item.ImageUrl" alt="@item.ProductName" loading="lazy" />
+                                }
+                                else
+                                {
+                                    <span class="td-item-ph">◈</span>
+                                }
+                                <div class="td-item-main">
+                                    <div class="cell-main">@item.ProductName</div>
+                                    <div class="cell-sub">@item.Options · @item.Sku</div>
+                                </div>
+                                <div class="td-item-qty">@item.Quantity × ৳@item.UnitPrice.ToString("N0")</div>
+                                <div class="amount-strong">৳@item.LineTotal.ToString("N0")</div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="td-totals">
+                        <div class="summary-row"><span>Subtotal</span><span>৳@order.Subtotal.ToString("N0")</span></div>
+                        @if (order.DeliveryCharge > 0)
+                        {
+                            <div class="summary-row"><span>Delivery</span><span>৳@order.DeliveryCharge.ToString("N0")</span></div>
+                        }
+                        @if (order.Discount > 0)
+                        {
+                            <div class="summary-row"><span>Discount</span><span>−৳@order.Discount.ToString("N0")</span></div>
+                        }
+                        <div class="summary-row total"><span>Total</span><span>৳@order.TotalAmount.ToString("N0")</span></div>
+                        <div class="summary-row"><span>Paid · @PaymentLabels.Customer(order.RequestedPaymentMethod)</span><span>৳@order.PaidAmount.ToString("N0")</span></div>
+                        <div class="summary-row"><span>@(order.RequestedPaymentMethod == PaymentMethod.Cash ? "Due on delivery" : "Due")</span><span>৳@order.DueAmount.ToString("N0")</span></div>
+                    </div>
+
+                    <div class="td-address">
+                        <span class="muted small">Delivering to</span>
+                        <strong>@order.ContactName</strong>
+                        <span>@order.DeliveryAddress@(string.IsNullOrWhiteSpace(order.Area) ? "" : $", {order.Area}")@(string.IsNullOrWhiteSpace(order.City) ? "" : $", {order.City}")</span>
+                        <span class="muted small">@order.ContactPhone</span>
+                    </div>
+
+                    @if (order.DueAmount > 0 && order.RequestedPaymentMethod is PaymentMethod.Bkash or PaymentMethod.Nagad)
+                    {
+                        <div class="td-pay">
+                            <div>
+                                <strong>Payment still due</strong>
+                                <p class="muted small">Complete the payment to confirm this order.</p>
+                            </div>
+                            <a class="btn btn-sm" href="/payment/start/@order.Id">Pay ৳@order.DueAmount.ToString("N0")</a>
+                        </div>
+                    }
+                </section>
+            }
         </div>
     }
 </div>
 
 @code {
     private string _query = "";
-    private List<Order> _results = new();
+    private List<Order> _orders = new();
+    private Order? _selected;
+    private List<TimelineRow> _timeline = new();
     private bool _searched;
     private bool _searching;
+    private bool _loading = true;
+
+    public bool IsSignedIn { get; private set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("Customer"))
+        {
+            IsSignedIn = true;
+            var idText = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(idText, out var customerId))
+                _orders = await Orders.GetForCustomerAsync(customerId);
+        }
+
+        _loading = false;
+        if (_orders.Count > 0) Select(_orders[0]);
+    }
 
     private async Task Search()
     {
-        if (string.IsNullOrWhiteSpace(_query)) { _results = new(); _searched = true; return; }
+        if (string.IsNullOrWhiteSpace(_query))
+        {
+            _orders = new();
+            _selected = null;
+            _timeline = new();
+            _searched = true;
+            return;
+        }
+
         _searching = true;
         try
         {
-            _results = await Orders.GetAllAsync(search: _query.Trim());
+            _orders = await Orders.GetForTrackingAsync(_query.Trim());
             _searched = true;
+            _selected = _orders.FirstOrDefault();
+            if (_selected is not null) Select(_selected);
+            else _timeline = new();
         }
         finally { _searching = false; }
     }
@@ -75,5 +231,145 @@
     private async Task OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") await Search();
+    }
+
+    private void Select(Order order)
+    {
+        _selected = order;
+        _timeline = BuildTimeline(order);
+    }
+
+    private static List<TimelineRow> BuildTimeline(Order order)
+    {
+        var rows = new List<TimelineRow>();
+
+        var events = order.StatusEvents.OrderBy(e => e.CreatedAt).ToList();
+        if (events.Count == 0)
+        {
+            events.Add(new OrderStatusEvent
+            {
+                Status = OrderStatus.Pending,
+                Note = "Order placed",
+                CreatedAt = order.CreatedAt
+            });
+            if (order.UpdatedAt is not null && order.Status != OrderStatus.Pending)
+            {
+                events.Add(new OrderStatusEvent
+                {
+                    Status = order.Status,
+                    Note = $"Status updated to {order.Status}",
+                    CreatedAt = order.UpdatedAt.Value
+                });
+            }
+        }
+
+        foreach (var e in events)
+        {
+            rows.Add(new TimelineRow
+            {
+                When = e.CreatedAt,
+                Title = StatusTitle(e.Status),
+                Detail = StatusDetail(e.Status),
+                Tone = e.Status == OrderStatus.Cancelled ? "cancelled" : "done"
+            });
+        }
+
+        // Older orders (or statuses changed outside the UI) may not have a history row yet.
+        if (order.Status != OrderStatus.Pending && !events.Any(e => e.Status == order.Status))
+        {
+            rows.Add(new TimelineRow
+            {
+                When = order.UpdatedAt,
+                Title = StatusTitle(order.Status),
+                Detail = StatusDetail(order.Status),
+                Tone = order.Status == OrderStatus.Cancelled ? "cancelled" : "done"
+            });
+        }
+
+        foreach (var p in order.Payments.OrderBy(p => p.PaidAt))
+        {
+            var detail = $"৳{p.Amount:N0} via {PaymentLabels.Customer(p.Method)}";
+            if (!string.IsNullOrWhiteSpace(p.Reference))
+                detail += $" · TrxID {p.Reference}";
+            rows.Add(new TimelineRow
+            {
+                When = p.PaidAt,
+                Title = "Payment received",
+                Detail = detail,
+                Tone = "paid"
+            });
+        }
+
+        rows = rows.OrderBy(r => r.When ?? DateTime.MaxValue).ToList();
+        if (rows.Count > 0) rows[^1].Current = true;
+
+        var next = order.Status switch
+        {
+            OrderStatus.Pending => ("Awaiting confirmation", "Our team will review and confirm your order shortly."),
+            OrderStatus.Confirmed => ("Being prepared", "Your order is confirmed and is being packed."),
+            OrderStatus.Packed => ("Out for delivery", "Your parcel will be handed to the courier shortly."),
+            OrderStatus.ReadyForPickup => ("Awaiting pickup", "Show your order number at the showroom counter."),
+            OrderStatus.Shipped => ("Arriving soon", "Your parcel is on its way and will be delivered shortly."),
+            _ => ((string, string)?)null
+        };
+
+        if (next is not null && order.Status != OrderStatus.Cancelled && order.Status != OrderStatus.Delivered)
+        {
+            rows.Add(new TimelineRow
+            {
+                Title = next.Value.Item1,
+                Detail = next.Value.Item2,
+                Tone = "next",
+                Pending = true
+            });
+        }
+
+        return rows;
+    }
+
+    private static string StatusLabel(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "Pending",
+        OrderStatus.Confirmed => "Confirmed",
+        OrderStatus.Packed => "Packed",
+        OrderStatus.ReadyForPickup => "Ready for pickup",
+        OrderStatus.Shipped => "Shipped",
+        OrderStatus.Delivered => "Delivered",
+        OrderStatus.Cancelled => "Cancelled",
+        _ => status.ToString()
+    };
+
+    private static string StatusTitle(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "Order placed",
+        OrderStatus.Confirmed => "Order confirmed",
+        OrderStatus.Packed => "Packed & ready",
+        OrderStatus.ReadyForPickup => "Ready for pickup",
+        OrderStatus.Shipped => "Handed to courier",
+        OrderStatus.Delivered => "Delivered",
+        OrderStatus.Cancelled => "Order cancelled",
+        _ => status.ToString()
+    };
+
+    private static string StatusDetail(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "We received your order.",
+        OrderStatus.Confirmed => "Your order is confirmed and being prepared.",
+        OrderStatus.Packed => "Your items are packed and ready to move.",
+        OrderStatus.ReadyForPickup => "You can collect your order from the showroom.",
+        OrderStatus.Shipped => "Your parcel is out for delivery.",
+        OrderStatus.Delivered => "Enjoy your purchase. Thank you for shopping with Clothique.",
+        OrderStatus.Cancelled => "This order was cancelled and the stock was restored.",
+        _ => ""
+    };
+
+    private sealed class TimelineRow
+    {
+        public DateTime? When { get; init; }
+        public string Title { get; init; } = "";
+        public string Detail { get; init; } = "";
+        public string Tone { get; init; } = "";
+        public bool Pending { get; init; }
+        public bool Current { get; set; }
     }
 }

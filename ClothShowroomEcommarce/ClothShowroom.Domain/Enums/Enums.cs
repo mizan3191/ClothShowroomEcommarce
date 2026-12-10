@@ -22,7 +22,9 @@ public enum PaymentMethod
     Cash,
     Card,
     MobileBanking,
-    BankTransfer
+    BankTransfer,
+    Bkash,
+    Nagad
 }
 
 public enum PaymentStatus

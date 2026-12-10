@@ -1,0 +1,111 @@
+@page "/account"
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthState
+@inject ICustomerAccountManager Accounts
+@inject IOrderManager Orders
+
+<PageTitle>My account — Clothique</PageTitle>
+
+<div class="wrap" style="padding:36px 0 10px">
+    <div class="page-head" style="margin-bottom:22px">
+        <span class="eyebrow">Clothique account</span>
+        <h1>My account</h1>
+        <p>Your saved details and recent orders in one place.</p>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="card" style="padding:30px"><p class="muted">Loading your account…</p></div>
+    }
+    else if (_customer is null)
+    {
+        <div class="empty-state">
+            <div class="e-ico">👤</div>
+            <h3>You are not signed in</h3>
+            <p>Sign in to see your saved details and order history, or create a new account.</p>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px">
+                <a class="btn" href="/account/login?returnUrl=%2Faccount">Sign in</a>
+                <a class="btn btn-outline" href="/account/register?returnUrl=%2Faccount">Create account</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="checkout-grid">
+            <div class="form-card card">
+                <h3>Profile</h3>
+                <div class="summary-row"><span>Full name</span><span>@_customer.FullName</span></div>
+                <div class="summary-row"><span>Username</span><span>@_username</span></div>
+                <div class="summary-row"><span>Phone</span><span>@(string.IsNullOrWhiteSpace(_customer.Phone) ? "—" : _customer.Phone)</span></div>
+                <div class="summary-row"><span>Email</span><span>@(string.IsNullOrWhiteSpace(_customer.Email) ? "—" : _customer.Email)</span></div>
+                @if (!string.IsNullOrWhiteSpace(_customer.Address) || !string.IsNullOrWhiteSpace(_customer.City))
+                {
+                    <div class="summary-row"><span>Address</span><span>@_customer.Address@(string.IsNullOrWhiteSpace(_customer.City) ? "" : $", {_customer.City}")</span></div>
+                }
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
+                    <a class="btn" href="/products">Continue shopping</a>
+                    <a class="btn btn-outline" href="/account/logout">Sign out</a>
+                </div>
+            </div>
+
+            <div class="summary-card card">
+                <h3>Recent orders</h3>
+                @if (_orders.Count == 0)
+                {
+                    <p class="muted small">No orders found for this phone number yet.</p>
+                    <a class="btn btn-outline btn-sm" href="/products">Start shopping</a>
+                }
+                else
+                {
+                    <div class="list-mini">
+                        @foreach (var o in _orders)
+                        {
+                            <div class="row">
+                                <div>
+                                    <div class="cell-main">@o.OrderNumber</div>
+                                    <div class="cell-sub">@o.CreatedAt.ToLocalTime().ToString("dd MMM yyyy") · @o.Status</div>
+                                </div>
+                                <div class="amount-strong">৳@o.TotalAmount.ToString("N0")</div>
+                            </div>
+                        }
+                    </div>
+                    <a class="btn btn-ghost btn-sm" href="/track" style="margin-top:10px">Track an order</a>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private Customer? _customer;
+    private List<Order> _orders = new();
+    private bool _loading = true;
+    private string _username = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        var user = state.User;
+
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("Customer"))
+        {
+            var idText = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(idText, out var customerId))
+            {
+                _customer = await Accounts.GetCustomerAsync(customerId);
+                _username = user.Identity.Name ?? "";
+                if (_customer is not null && !string.IsNullOrWhiteSpace(_customer.Phone))
+                {
+                    var all = await Orders.GetAllAsync(search: _customer.Phone);
+                    _orders = all
+                        .Where(o => string.Equals(o.ContactPhone, _customer.Phone, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(o => o.CreatedAt)
+                        .Take(5)
+                        .ToList();
+                }
+            }
+        }
+
+        _loading = false;
+    }
+}

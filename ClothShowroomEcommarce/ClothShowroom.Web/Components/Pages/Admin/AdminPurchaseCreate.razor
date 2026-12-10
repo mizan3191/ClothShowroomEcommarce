@@ -240,7 +240,7 @@
                     <select class="select" @bind="_paymentMethod">
                         @foreach (var m in Enum.GetValues<PaymentMethod>())
                         {
-                            <option value="@m">@m</option>
+                            <option value="@m">@PaymentLabels.Staff(m)</option>
                         }
                     </select>
                 </div>

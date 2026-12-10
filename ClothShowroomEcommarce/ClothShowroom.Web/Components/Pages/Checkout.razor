@@ -1,10 +1,16 @@
 @page "/checkout"
+@using System.Security.Claims
+@using Microsoft.Extensions.Options
 @inject CartService Cart
 @inject IOrderManager Orders
+@inject ICustomerAccountManager CustomerAccounts
+@inject AuthenticationStateProvider AuthState
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject ShopperSession Shopper
 @inject StorefrontAnalytics Analytics
+@inject IOptions<PaymentSettings> PaymentOptions
+@inject PaymentGatewayService Gateway
 
 <PageTitle>Checkout — Clothique</PageTitle>
 
@@ -29,6 +35,20 @@
         <div class="checkout-grid">
             <div class="form-card card">
                 <h3>Contact &amp; address</h3>
+                @if (_customerId is null)
+                {
+                    <div class="form-note" style="margin-bottom:14px">
+                        Have a Clothique account?
+                        <a href="/account/login?returnUrl=%2Fcheckout" style="font-weight:700;text-decoration:underline">Sign in</a>
+                        to fill your details automatically. You can also continue as a guest.
+                    </div>
+                }
+                else
+                {
+                    <div class="form-note" style="margin-bottom:14px">
+                        Signed in as <strong>@_name</strong> — your saved details are filled in below.
+                    </div>
+                }
                 <div class="field-row">
                     <div class="field">
                         <label>Full name *</label>
@@ -89,6 +109,98 @@
                     <textarea class="textarea" @bind="_note" placeholder="Any special instruction for delivery or tailoring"></textarea>
                 </div>
 
+                <div class="pay-block">
+                    <div class="pay-head">
+                        <h4>Payment method</h4>
+                        <span class="small muted">No hidden charges</span>
+                    </div>
+                    <div class="pay-methods">
+                        <button type="button"
+                                class="pay-method @(_paymentMethod == PaymentMethod.Cash ? "active" : "")"
+                                @onclick="() => SelectPayment(PaymentMethod.Cash)">
+                            <span class="pm-ico pm-cod">৳</span>
+                            <span class="pm-body">
+                                <strong>Cash on Delivery</strong>
+                                <small>Pay in cash when the order arrives.</small>
+                            </span>
+                            <span class="pm-check"></span>
+                        </button>
+                        <button type="button"
+                                class="pay-method bkash @(_paymentMethod == PaymentMethod.Bkash ? "active" : "")"
+                                @onclick="() => SelectPayment(PaymentMethod.Bkash)">
+                            <span class="pm-ico pm-bkash">bKash</span>
+                            <span class="pm-body">
+                                <strong>bKash</strong>
+                                <small>Pay securely on bKash.</small>
+                            </span>
+                            <span class="pm-check"></span>
+                        </button>
+                        <button type="button"
+                                class="pay-method nagad @(_paymentMethod == PaymentMethod.Nagad ? "active" : "")"
+                                @onclick="() => SelectPayment(PaymentMethod.Nagad)">
+                            <span class="pm-ico pm-nagad">Nagad</span>
+                            <span class="pm-body">
+                                <strong>Nagad</strong>
+                                <small>Pay securely on Nagad.</small>
+                            </span>
+                            <span class="pm-check"></span>
+                        </button>
+                    </div>
+
+                    @if (PaymentLabels.IsOnline(_paymentMethod))
+                    {
+                        @if (GatewayEnabled)
+                        {
+                            <div class="pay-instructions @PaymentLabels.BrandClass(_paymentMethod)">
+                                <div class="pi-top">
+                                    <span class="pi-brand">@PaymentLabels.Customer(_paymentMethod)</span>
+                                    <span>Pay <strong>৳@GrandTotal.ToString("N0")</strong> on the secure gateway</span>
+                                </div>
+                                <p class="pi-note">
+                                    After you place the order you will be taken to @PaymentLabels.Customer(_paymentMethod)'s secure page.
+                                    Enter your @PaymentLabels.Customer(_paymentMethod) number and PIN there — no transaction ID to type.
+                                    Your order is confirmed as soon as the payment completes.
+                                </p>
+                                @if (GatewayIsSimulation)
+                                {
+                                    <div class="pp-hint">Demo mode: a local test payment page will open instead of the real @PaymentLabels.Customer(_paymentMethod) page.</div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="pay-instructions @PaymentLabels.BrandClass(_paymentMethod)">
+                                <div class="pi-top">
+                                    <span class="pi-brand">@PaymentLabels.Customer(_paymentMethod)</span>
+                                    <span>Send <strong>৳@GrandTotal.ToString("N0")</strong> to</span>
+                                    <strong class="pi-number">@MerchantNumber</strong>
+                                </div>
+                                <p class="pi-note">
+                                    Open @PaymentLabels.Customer(_paymentMethod) → <strong>Send Money</strong> → enter the number above,
+                                    then paste the Transaction ID below. Our team verifies it before dispatch.
+                                </p>
+                                <div class="field-row">
+                                    <div class="field">
+                                        <label>Your @PaymentLabels.Customer(_paymentMethod) number *</label>
+                                        <input class="input" @bind="_sender" placeholder="01XXXXXXXXX" inputmode="tel" />
+                                    </div>
+                                    <div class="field">
+                                        <label>Transaction ID (TrxID) *</label>
+                                        <input class="input" @bind="_trxId" placeholder="e.g. 9F7A2K1Q" style="text-transform:uppercase" />
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="pay-cod-note">
+                            <span class="pi-brand cod">Cash on Delivery</span>
+                            Pay the delivery rider in cash when your parcel arrives — no advance payment needed.
+                        </div>
+                    }
+                </div>
+
                 @if (_error is not null)
                 {
                     <div class="form-error">@_error</div>
@@ -117,6 +229,7 @@
                 </div>
                 <div class="summary-row"><span>Subtotal</span><span>৳@Cart.Total.ToString("N0")</span></div>
                 <div class="summary-row"><span>Delivery</span><span>@(DeliveryCharge == 0 ? "Free" : $"৳{DeliveryCharge:N0}")</span></div>
+                <div class="summary-row"><span>Payment</span><span>@PaymentLabels.Customer(_paymentMethod)</span></div>
                 <div class="summary-row total"><span>Total</span><span>৳@GrandTotal.ToString("N0")</span></div>
                 <a class="btn btn-ghost" href="/cart" style="margin-top:10px">Edit cart</a>
             </div>
@@ -126,6 +239,7 @@
 
 @code {
     private string _name = "", _phone = "", _email = "", _address = "", _city = "Dhaka", _zone = "inside", _note = "";
+    private int? _customerId;
     private string? _error;
     private bool _placing;
     private bool _locating;
@@ -136,12 +250,50 @@
     private decimal DeliveryCharge => _zone == "outside" ? 120 : (Cart.Total >= 2000 ? 0 : 60);
     private decimal GrandTotal => Cart.Total + DeliveryCharge;
 
-    protected override void OnInitialized()
+    private PaymentMethod _paymentMethod = PaymentMethod.Cash;
+    private string _sender = "";
+    private string _trxId = "";
+
+    private string MerchantNumber => PaymentOptions.Value.NumberFor(_paymentMethod);
+
+    private bool GatewayEnabled => PaymentLabels.IsOnline(_paymentMethod) && Gateway.UsesGateway(_paymentMethod);
+    private bool GatewayIsSimulation => Gateway.Simulation;
+
+    private void SelectPayment(PaymentMethod method)
     {
+        _paymentMethod = method;
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_sender)) _sender = _phone;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        var user = state.User;
+        if (user.Identity?.IsAuthenticated == true && user.IsInRole("Customer"))
+        {
+            var idText = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(idText, out var customerId))
+            {
+                var customer = await CustomerAccounts.GetCustomerAsync(customerId);
+                if (customer is not null)
+                {
+                    _customerId = customer.Id;
+                    _name = customer.FullName;
+                    _phone = customer.Phone;
+                    _email = customer.Email;
+                    _sender = customer.Phone;
+                    if (!string.IsNullOrWhiteSpace(customer.Address)) _address = customer.Address;
+                    if (!string.IsNullOrWhiteSpace(customer.City)) _city = customer.City;
+                    if (!string.IsNullOrWhiteSpace(customer.Area)) _area = customer.Area;
+                }
+            }
+        }
+
         if (!Shopper.HasCoordinates) return;
         _latitude = Shopper.Latitude;
         _longitude = Shopper.Longitude;
-        _area = Shopper.Area;
+        _area = string.IsNullOrWhiteSpace(_area) ? Shopper.Area : _area;
         _locationLabel = Shopper.Snapshot().Label;
     }
 
@@ -183,12 +335,26 @@
             _error = "Your cart is empty.";
             return;
         }
+        if (PaymentLabels.IsOnline(_paymentMethod) && !GatewayEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(_sender))
+            {
+                _error = $"Enter the mobile number you paid from ({PaymentLabels.Customer(_paymentMethod)}).";
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(_trxId))
+            {
+                _error = "Enter the transaction ID (TrxID) shown in your payment confirmation message.";
+                return;
+            }
+        }
 
         _placing = true;
         try
         {
             var request = new PlaceOrderRequest
             {
+                CustomerId = _customerId,
                 CustomerName = _name,
                 Phone = _phone,
                 Email = _email,
@@ -203,6 +369,10 @@
                 Channel = OrderChannel.Online,
                 HandledBy = "Online Store",
                 DeliveryCharge = DeliveryCharge,
+                PaymentMethod = _paymentMethod,
+                PaymentSender = PaymentLabels.IsOnline(_paymentMethod) && !GatewayEnabled ? _sender.Trim() : "",
+                PaymentReference = PaymentLabels.IsOnline(_paymentMethod) && !GatewayEnabled ? _trxId.Trim() : "",
+                UsePaymentGateway = GatewayEnabled,
                 Lines = Cart.Lines.Select(l => new PlaceOrderLine { VariantId = l.ProductVariantId, Quantity = l.Quantity }).ToList()
             };
 
@@ -217,7 +387,14 @@
                 string.IsNullOrWhiteSpace(_area) ? Shopper.Area : _area);
 
             Cart.Clear();
-            Nav.NavigateTo($"/order-success/{order.Id}");
+            if (GatewayEnabled)
+            {
+                Nav.NavigateTo($"/payment/start/{order.Id}", forceLoad: true);
+            }
+            else
+            {
+                Nav.NavigateTo($"/order-success/{order.Id}");
+            }
         }
         finally
         {
