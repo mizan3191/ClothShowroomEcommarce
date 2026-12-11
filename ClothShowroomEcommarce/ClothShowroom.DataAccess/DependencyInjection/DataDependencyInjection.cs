@@ -19,6 +19,7 @@ public static class DataDependencyInjection
         services.AddScoped<IOrderManager, OrderManager>();
         services.AddScoped<IDashboardManager, DashboardManager>();
         services.AddScoped<IAnalyticsManager, AnalyticsManager>();
+        services.AddScoped<IAiAnalyticsManager, AiAnalyticsManager>();
         services.AddScoped<ISupplierManager, SupplierManager>();
         services.AddScoped<IPurchaseManager, PurchaseManager>();
         services.AddScoped<IAuditLogManager, AuditLogManager>();

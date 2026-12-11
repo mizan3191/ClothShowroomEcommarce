@@ -1,0 +1,323 @@
+@page "/admin/ai-analysis"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@inject AiAnalyticsService Ai
+@inject IJSRuntime JS
+
+<PageTitle>AI Analysis — Clothique Staff</PageTitle>
+
+<div class="ai-page">
+    <div class="ai-head">
+        <div>
+            <span class="eyebrow">Read-only intelligence</span>
+            <h1>AI Analysis</h1>
+            <p class="muted">
+                বাংলা, English বা Banglish — যেভাবে স্বচ্ছন্দ, সেভাবেই লিখুন। আসল বিক্রি, স্টক, অর্ডার ও
+                কাস্টমারের সংখ্যা থেকে উত্তর পাবেন। এই সহকারী শুধু পড়তে পারে, কোনো ডেটা বদলাতে পারে না।
+            </p>
+        </div>
+        <div class="ai-status">
+            <span class="badge @(Ai.HasProvider ? "badge-delivered" : "badge-pending")">@Ai.ProviderLabel</span>
+            <span class="ai-status-note">@(Ai.HasProvider ? "AI সারাংশ চালু" : "অফলাইন — আসল ডেটা থেকেই উত্তর")</span>
+        </div>
+    </div>
+
+    @if (!Ai.Enabled)
+    {
+        <div class="ai-policy ai-policy-warn">
+            <strong>AI বন্ধ আছে।</strong> সিস্টেম অ্যাডমিন <code>AI:Enabled</code> চালু করলে এই পেজ কাজ করবে।
+        </div>
+    }
+    else
+    {
+        <div class="ai-policy">
+            <strong>নিরাপত্তা:</strong>
+            শুধু পড়ার অনুমতি · কোনো ডেটা <strong>insert, update বা delete</strong> করার ক্ষমতা নেই ·
+            কাস্টমারের নাম, ফোন, ইমেইল, ঠিকানা বা পাসওয়ার্ড কখনো দেখানো হয় না।
+        </div>
+
+        <div class="ai-toolbar">
+            <span class="ai-toolbar-label">সময়কাল</span>
+            <div class="ai-chips">
+                @foreach (var range in _ranges)
+                {
+                    <button type="button"
+                            class="ai-chip @(range.Key == _rangeKey ? "active" : "")"
+                            @onclick="() => SelectRange(range.Key)">
+                        @range.Label
+                    </button>
+                }
+            </div>
+            <span class="ai-range-preview">@_rangePreview</span>
+        </div>
+
+        <div class="ai-chat" id="ai-chat">
+            @if (_turns.Count == 0 && !_thinking)
+            {
+                <div class="ai-welcome">
+                    <div class="ai-welcome-card">
+                        <span class="ai-welcome-ico">✦</span>
+                        <h3>কী জানতে চান?</h3>
+                        <p class="muted small">
+                            নিচের যেকোনো প্রশ্নে ক্লিক করুন, অথবা নিজের ভাষায় লিখুন।
+                            প্রতিটি উত্তরে ব্যবহৃত সময়কাল ও ফিল্টার দেখানো হবে।
+                        </p>
+                        <div class="ai-welcome-grid">
+                            @foreach (var sample in _samples)
+                            {
+                                <button type="button" class="ai-sample" @onclick="() => AskAsync(sample)">
+                                    <span>@sample</span>
+                                    <span class="ai-sample-arrow">→</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @foreach (var turn in _turns)
+            {
+                <div class="ai-msg user">
+                    <div class="ai-bubble ai-question">@turn.Question</div>
+                </div>
+
+                @if (turn.Answer is null)
+                {
+                    <div class="ai-msg bot">
+                        <div class="ai-bubble ai-answer ai-typing">
+                            <span></span><span></span><span></span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="ai-msg bot">
+                        <div class="ai-bubble ai-answer @(turn.Answer.Ok ? "" : "ai-error")">
+                            <div class="ai-answer-text">@turn.Answer.Answer</div>
+
+                            @if (turn.Answer.Table is { Columns.Count: > 0 } table)
+                            {
+                                <div class="ai-table-block">
+                                    @if (!string.IsNullOrWhiteSpace(table.Title))
+                                    {
+                                        <div class="ai-table-title">@table.Title</div>
+                                    }
+                                    <div class="table-scroll">
+                                        <table class="data-table ai-table">
+                                            <thead>
+                                                <tr>
+                                                    @foreach (var col in table.Columns)
+                                                    {
+                                                        <th>@col</th>
+                                                    }
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @if (table.Rows.Count == 0)
+                                                {
+                                                    <tr>
+                                                        <td colspan="@table.Columns.Count" class="muted small">কোনো তথ্য পাওয়া যায়নি।</td>
+                                                    </tr>
+                                                }
+                                                @foreach (var row in table.Rows)
+                                                {
+                                                    <tr>
+                                                        @foreach (var cell in row)
+                                                        {
+                                                            <td>@cell</td>
+                                                        }
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(table.Footer))
+                                    {
+                                        <div class="ai-table-foot">@table.Footer</div>
+                                    }
+                                </div>
+                            }
+
+                            <div class="ai-meta">
+                                @if (!string.IsNullOrWhiteSpace(turn.Answer.RangeLabel))
+                                {
+                                    <span>@turn.Answer.RangeLabel</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(turn.Answer.Tool) && turn.Answer.Tool != "help")
+                                {
+                                    <span class="ai-meta-tool">@turn.Answer.Tool</span>
+                                }
+                                <span>@AiText.Number(turn.Answer.ElapsedMs) ms</span>
+                                @if (turn.Answer.AiGenerated)
+                                {
+                                    <span class="ai-meta-ai">AI সারাংশ</span>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(turn.Answer.Note))
+                                {
+                                    <span>@turn.Answer.Note</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+
+        </div>
+
+        <div class="ai-composer">
+            <textarea class="ai-input"
+                      rows="1"
+                      maxlength="500"
+                      placeholder="যেমন: এই মাসে টপ ৫টি প্রোডাক্ট কী? / top 5 products this month?"
+                      @bind="_question"
+                      @bind:event="oninput"
+                      @onkeydown="OnKeyDown"
+                      disabled="@_thinking"></textarea>
+            <button type="button" class="btn btn-gold ai-send"
+                    @onclick="() => AskAsync()"
+                    disabled="@(_thinking || string.IsNullOrWhiteSpace(_question))">
+                জিজ্ঞাসা করুন
+            </button>
+        </div>
+
+        <div class="ai-quick">
+            @foreach (var quick in _quickPrompts)
+            {
+                <button type="button" class="ai-quick-chip" disabled="@_thinking" @onclick="() => AskAsync(quick)">
+                    @quick
+                </button>
+            }
+        </div>
+
+        <p class="ai-foot muted small">
+            উত্তর ডেটাবেসের আসল সংখ্যা থেকে তৈরি। AI শুধু ভাষা সাজায় — সংখ্যা বানায় না।
+            প্রতিটি প্রশ্ন Audit Log-এ সংরক্ষিত হয়।
+        </p>
+    }
+</div>
+
+@code {
+    private sealed record RangeOption(string Key, string Label, DateTime? FromLocal, DateTime? ToLocal);
+
+    private static readonly DateTime TodayLocal = DateTime.UtcNow.AddHours(6).Date;
+
+    private readonly List<RangeOption> _ranges = new()
+    {
+        new("last30", "গত ৩০ দিন", null, null),
+        new("today", "আজ", TodayLocal, TodayLocal),
+        new("last7", "গত ৭ দিন", TodayLocal.AddDays(-6), TodayLocal),
+        new("thismonth", "এই মাস", new DateTime(TodayLocal.Year, TodayLocal.Month, 1), TodayLocal),
+        new("lastmonth", "গত মাস", new DateTime(TodayLocal.Year, TodayLocal.Month, 1).AddMonths(-1), new DateTime(TodayLocal.Year, TodayLocal.Month, 1).AddDays(-1))
+    };
+
+    private static readonly string[] _samples =
+    {
+        "আজ কত টাকা বিক্রি হলো?",
+        "এই মাসে টপ ৫টি প্রোডাক্ট কী?",
+        "Women's Three Piece-এর স্টক কত?",
+        "Panjabi koto guli bikri hoyeche?",
+        "ডেলিভারির জন্য কত অর্ডার প্রস্তুত?",
+        "আজকে কত অর্ডার শিপ হয়েছে?",
+        "আজকে কত প্রোডাক্ট প্যাক হয়েছে?",
+        "এই মাসে কত অর্ডার বাতিল হয়েছে?",
+        "বিকাশে কত টাকা এসেছে?",
+        "এই মাসে নতুন কতজন কাস্টমার এসেছে?",
+        "ei mash e top 5 product ki?",
+        "Three Piece stock koto ache?"
+    };
+
+    private static readonly string[] _quickPrompts =
+    {
+        "আজকের বিক্রি",
+        "টপ ৫ প্রোডাক্ট",
+        "কম স্টক",
+        "পেমেন্ট মিক্স",
+        "বাতিল অর্ডার",
+        "কাস্টমার সারাংশ",
+        "সার্চ ট্রেন্ড",
+        "top 5 product",
+        "Three Piece স্টক"
+    };
+
+    private readonly List<AiTurn> _turns = new();
+    private string _question = "";
+    private string _rangeKey = "last30";
+    private bool _thinking;
+
+    private string _rangePreview => _rangeKey switch
+    {
+        "today" => "শুধু আজকের হিসাব",
+        "last7" => "শেষ ৭ দিন",
+        "thismonth" => "চলতি মাস",
+        "lastmonth" => "আগের মাস",
+        _ => "শেষ ৩০ দিন"
+    };
+
+    private void SelectRange(string key)
+    {
+        _rangeKey = key;
+        _ = ScrollAsync();
+    }
+
+    private (DateTime? From, DateTime? To) CurrentRange()
+    {
+        var range = _ranges.First(r => r.Key == _rangeKey);
+        return (range.FromLocal, range.ToLocal);
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            await AskAsync();
+        }
+    }
+
+    private async Task AskAsync(string? preset = null)
+    {
+        if (_thinking) return;
+
+        var question = (preset ?? _question).Trim();
+        if (question.Length == 0) return;
+
+        _question = "";
+        _turns.Add(new AiTurn { Question = question, AskedAtLocal = DateTime.Now });
+        _thinking = true;
+        await ScrollAsync();
+        StateHasChanged();
+
+        try
+        {
+            var (from, to) = CurrentRange();
+            var answer = await Ai.AskAsync(question, from, to);
+            _turns[^1].Answer = answer;
+        }
+        catch (Exception)
+        {
+            _turns[^1].Answer = new AiAnswer
+            {
+                Ok = false,
+                Answer = "উত্তর আনতে সমস্যা হয়েছে। আবার চেষ্টা করুন — বিস্তারিত Error Log-এ রাখা হয়েছে।",
+                Error = "page-error"
+            };
+        }
+        finally
+        {
+            _thinking = false;
+            await ScrollAsync();
+        }
+    }
+
+    private async Task ScrollAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eval",
+                "setTimeout(function(){var el=document.getElementById('ai-chat');if(el){el.scrollTop=el.scrollHeight;}},60);");
+        }
+        catch
+        {
+            // Scrolling is cosmetic only.
+        }
+    }
+}

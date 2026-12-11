@@ -90,6 +90,25 @@ public interface IAnalyticsManager
     Task<CustomerInsights> GetInsightsAsync();
 }
 
+/// <summary>
+/// Read-only analytics tools exposed to the admin AI assistant. Each method returns
+/// aggregates only and must never expose customer PII (see docs/AI-Database-Access-Policy.md).
+/// </summary>
+public interface IAiAnalyticsManager
+{
+    Task<string?> FindCatalogMatchAsync(string question);
+    Task<AiToolResult> GetSalesSummaryAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
+    Task<AiToolResult> GetTopProductsAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 5, string? search = null);
+    Task<AiToolResult> GetProductSalesAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, string search);
+    Task<AiToolResult> GetStockOverviewAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 20, string? search = null);
+    Task<AiToolResult> GetPaymentMixAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
+    Task<AiToolResult> GetOrderTrendAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
+    Task<AiToolResult> GetOrderStatusSummaryAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
+    Task<AiToolResult> GetCustomerSummaryAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
+    Task<AiToolResult> GetSearchTrendsAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 10);
+    Task<AiToolResult> GetCancellationsAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
+}
+
 public interface ISupplierManager
 {
     Task<List<Supplier>> GetAllAsync(bool activeOnly = false, string? search = null);

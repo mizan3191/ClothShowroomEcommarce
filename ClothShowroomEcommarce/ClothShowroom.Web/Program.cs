@@ -48,9 +48,12 @@ builder.Services.AddSingleton<IAuthorizationHandler, PageAccessHandler>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.Configure<ClothShowroom.Common.PaymentSettings>(builder.Configuration.GetSection("Payments"));
 builder.Services.Configure<ClothShowroom.Common.PaymentGatewaySettings>(builder.Configuration.GetSection("PaymentGateway"));
+builder.Services.Configure<ClothShowroom.Common.AiSettings>(builder.Configuration.GetSection("AI"));
 builder.Services.AddHttpClient("gateway", client => client.Timeout = TimeSpan.FromSeconds(35));
+builder.Services.AddHttpClient("ai", client => client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddSingleton<BkashTokenCache>();
 builder.Services.AddScoped<PaymentGatewayService>();
+builder.Services.AddScoped<AiAnalyticsService>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddScoped<IPasswordHasher<CustomerAccount>, PasswordHasher<CustomerAccount>>();
 

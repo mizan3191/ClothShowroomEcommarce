@@ -23,6 +23,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>clothshowroom-web-ai</UserSecretsId>
   </PropertyGroup>
 
 

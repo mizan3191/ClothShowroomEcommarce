@@ -16,6 +16,7 @@ public static class StaffPages
     public const string Pos = "pos";
     public const string Chat = "chat";
     public const string Insights = "insights";
+    public const string AiAnalysis = "ai-analysis";
     public const string Products = "products";
     public const string ProductStock = "product-stock";
     public const string Categories = "categories";
@@ -38,6 +39,7 @@ public static class StaffPages
         new PageDef(Pos, "New Counter Sale", "Create a counter sale at the till.", "Orders", "/admin/pos"),
         new PageDef(Chat, "Live Chat", "Answer storefront visitors in real time.", "Engage", "/admin/chat"),
         new PageDef(Insights, "Customer Insights", "Search demand, abandoned carts and customer areas.", "Engage", "/admin/insights"),
+        new PageDef(AiAnalysis, "AI Analysis", "Ask in Bangla about sales, stock, orders and customers. Read-only — never changes data.", "Engage", "/admin/ai-analysis"),
         new PageDef(Products, "Products", "Catalog, variants and stock levels.", "Catalog", "/admin/products"),
         new PageDef(ProductStock, "Stock & Profit", "Buy price, sell price, sold revenue and realised profit for every product.", "Catalog", "/admin/product-stock"),
         new PageDef(Categories, "Categories", "Collections and subcategories.", "Catalog", "/admin/categories"),
@@ -60,7 +62,7 @@ public static class StaffPages
     {
         "Manager" => new[]
         {
-            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, Products, ProductStock, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
+            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, AiAnalysis, Products, ProductStock, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
         },
         "Cashier" => new[] { Dashboard, CounterOrders, Pos, Chat },
         _ => Array.Empty<string>()
@@ -129,6 +131,7 @@ public static class StaffPages
         if (p is "/admin/pos") return new[] { Pos };
         if (p is "/admin/chat") return new[] { Chat };
         if (p is "/admin/insights") return new[] { Insights };
+        if (p is "/admin/ai-analysis") return new[] { AiAnalysis };
         if (p is "/admin/categories") return new[] { Categories };
         if (p.StartsWith("/admin/suppliers")) return new[] { Suppliers };
         if (p.StartsWith("/admin/purchase-invoice")) return new[] { Purchases };

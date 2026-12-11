@@ -39,7 +39,7 @@
                 }
             }
 
-            @if (Can(StaffPages.Chat) || Can(StaffPages.Insights))
+            @if (Can(StaffPages.Chat) || Can(StaffPages.Insights) || Can(StaffPages.AiAnalysis))
             {
                 <span class="nav-label">Engage</span>
                 @if (Can(StaffPages.Chat))
@@ -55,6 +55,10 @@
                 @if (Can(StaffPages.Insights))
                 {
                     <NavLink href="/admin/insights"><span class="n-ico">◎</span> Customer Insights</NavLink>
+                }
+                @if (Can(StaffPages.AiAnalysis))
+                {
+                    <NavLink href="/admin/ai-analysis"><span class="n-ico">✦</span> AI Analysis</NavLink>
                 }
             }
 
