@@ -1,4 +1,5 @@
 using ClothShowroom.DataAccess;
+using ClothShowroom.DataAccess.Managers;
 using ClothShowroom.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,8 +13,13 @@ namespace ClothShowroom.Web.Services;
 public class ChatService
 {
     private readonly IDbContextFactory<AppDbContext> _factory;
+    private readonly INotificationManager _notifications;
 
-    public ChatService(IDbContextFactory<AppDbContext> factory) => _factory = factory;
+    public ChatService(IDbContextFactory<AppDbContext> factory, INotificationManager notifications)
+    {
+        _factory = factory;
+        _notifications = notifications;
+    }
 
     /// <summary>Raised after a conversation changed. Parameter is the conversation id.</summary>
     public event Action<int>? Changed;
@@ -62,7 +68,7 @@ public class ChatService
             .ToListAsync();
     }
 
-    public async Task<ChatMessage?> SendCustomerMessageAsync(string visitorKey, string? customerName, string body)
+    public async Task<ChatMessage?> SendCustomerMessageAsync(string visitorKey, string? customerName, string body, int? customerId = null)
     {
         body = (body ?? "").Trim();
         if (string.IsNullOrWhiteSpace(visitorKey) || string.IsNullOrWhiteSpace(body)) return null;
@@ -79,15 +85,17 @@ public class ChatService
             convo = new ChatConversation
             {
                 VisitorKey = visitorKey,
+                CustomerId = customerId,
                 CustomerName = string.IsNullOrWhiteSpace(customerName) ? "Guest" : customerName.Trim(),
                 CreatedAt = now,
                 LastMessageAt = now
             };
             db.ChatConversations.Add(convo);
         }
-        else if (!string.IsNullOrWhiteSpace(customerName))
+        else
         {
-            convo.CustomerName = customerName.Trim();
+            if (!string.IsNullOrWhiteSpace(customerName)) convo.CustomerName = customerName.Trim();
+            if (customerId is > 0) convo.CustomerId = customerId;
         }
 
         var message = new ChatMessage
@@ -104,6 +112,16 @@ public class ChatService
 
         await db.SaveChangesAsync();
         Notify(convo.Id);
+
+        // Notify staff about new customer chat message.
+        var preview = body.Length > 80 ? body[..80] + "..." : body;
+        await _notifications.AddForStaffAsync(
+            kind: "chat",
+            title: $"New message from {convo.CustomerName}",
+            message: preview,
+            url: $"/admin/chat?conversationId={convo.Id}",
+            chatConversationId: convo.Id);
+
         return message;
     }
 
@@ -131,6 +149,30 @@ public class ChatService
 
         await db.SaveChangesAsync();
         Notify(convo.Id);
+
+        // Notify the customer/visitor about staff reply.
+        var preview = body.Length > 80 ? body[..80] + "..." : body;
+        if (convo.CustomerId is int cid && cid > 0)
+        {
+            await _notifications.AddForCustomerAsync(
+                customerId: cid,
+                kind: "chat-reply",
+                title: "Reply from Clothique",
+                message: preview,
+                url: "/account?tab=notifications",
+                chatConversationId: convo.Id);
+        }
+        else if (!string.IsNullOrWhiteSpace(convo.VisitorKey))
+        {
+            await _notifications.AddForVisitorAsync(
+                visitorKey: convo.VisitorKey,
+                kind: "chat-reply",
+                title: "Reply from Clothique",
+                message: preview,
+                url: "/?chat=open",
+                chatConversationId: convo.Id);
+        }
+
         return message;
     }
 

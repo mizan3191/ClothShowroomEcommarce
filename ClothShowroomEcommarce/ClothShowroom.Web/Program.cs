@@ -68,6 +68,7 @@ builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<ShopperSession>();
 builder.Services.AddSingleton<StorefrontAnalytics>();
 builder.Services.AddSingleton<ChatService>();
+// notifications are registered in DataAccess DI as singleton (INotificationManager)
 builder.Services.AddScoped<InvoicePdfService>();
 
 builder.Services.AddDistributedMemoryCache();

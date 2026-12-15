@@ -3,6 +3,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Nav
 @inject ChatService ChatSvc
+@inject ClothShowroom.DataAccess.Managers.INotificationManager Notifications
 @implements IDisposable
 
 <div class="admin-shell">
@@ -141,6 +142,48 @@
                 {
                     <a class="btn btn-outline btn-sm" href="/admin/pos">Quick Sale</a>
                 }
+
+                <div class="notif-wrap">
+                    <button class="icon-btn notif-btn" title="Notifications" @onclick="ToggleNotif">
+                        <span class="notif-bell" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg>
+                        </span>
+                        @if (_notifUnread > 0)
+                        {
+                            <span class="cart-count notif-count">@(_notifUnread > 99 ? "99+" : _notifUnread.ToString())</span>
+                        }
+                    </button>
+                    @if (_notifOpen)
+                    {
+                        <div class="notif-panel">
+                            <div class="notif-panel-head">
+                                <strong>Notifications</strong>
+                                @if (_notifUnread > 0)
+                                {
+                                    <button class="link-btn" @onclick="MarkAllNotifsRead">Mark all read</button>
+                                }
+                            </div>
+                            <div class="notif-list">
+                                @if (_notifications.Count == 0)
+                                {
+                                    <div class="notif-empty">No notifications yet.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var n in _notifications)
+                                    {
+                                        <a class="notif-item @(n.IsRead ? "" : "unread")" href="@n.Url" @onclick="() => OpenNotif(n)">
+                                            <div class="notif-title">@n.Title</div>
+                                            <div class="notif-msg">@n.Message</div>
+                                            <div class="notif-time">@TimeAgo(n.CreatedAt)</div>
+                                        </a>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
                 <span class="user-pill">
                     <span class="avatar">@Initial</span>
                     <span>@DisplayName</span>
@@ -168,7 +211,10 @@
 @code {
     private ClaimsPrincipal? _user;
     private int _chatUnread;
+    private int _notifUnread;
+    private bool _notifOpen;
     private bool _denied;
+    private List<ClothShowroom.DataAccess.Managers.NotificationItem> _notifications = new();
 
     private string DisplayName =>
         _user?.FindFirst(ClaimTypes.GivenName)?.Value ?? _user?.Identity?.Name ?? "Staff";
@@ -199,14 +245,17 @@
         _user = state.User;
 
         ChatSvc.Changed += OnChatChanged;
+        Notifications.Changed += OnNotifChanged;
         Nav.LocationChanged += OnLocationChanged;
 
         EvaluateAccess();
         _chatUnread = await ChatSvc.GetStaffUnreadAsync();
+        await LoadNotificationsAsync();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        _notifOpen = false;
         _ = InvokeAsync(() =>
         {
             EvaluateAccess();
@@ -246,9 +295,54 @@
         });
     }
 
+    private void OnNotifChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await LoadNotificationsAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        _notifUnread = await Notifications.CountUnreadStaffAsync();
+        _notifications = await Notifications.GetStaffAsync(12);
+    }
+
+    private async Task ToggleNotif()
+    {
+        _notifOpen = !_notifOpen;
+        if (_notifOpen) await LoadNotificationsAsync();
+    }
+
+    private async Task OpenNotif(ClothShowroom.DataAccess.Managers.NotificationItem n)
+    {
+        _notifOpen = false;
+        if (!n.IsRead) await Notifications.MarkReadAsync(n.Id);
+    }
+
+    private async Task MarkAllNotifsRead()
+    {
+        await Notifications.MarkAllStaffReadAsync();
+        await LoadNotificationsAsync();
+    }
+
+    private static string TimeAgo(DateTime utc)
+    {
+        var t = utc.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(utc, DateTimeKind.Utc) : utc.ToUniversalTime();
+        var span = DateTime.UtcNow - t;
+        if (span.TotalMinutes < 1) return "now";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}m ago";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours}h ago";
+        if (span.TotalDays < 7) return $"{(int)span.TotalDays}d ago";
+        return t.ToLocalTime().ToString("dd MMM");
+    }
+
     public void Dispose()
     {
         ChatSvc.Changed -= OnChatChanged;
+        Notifications.Changed -= OnNotifChanged;
         Nav.LocationChanged -= OnLocationChanged;
     }
 }

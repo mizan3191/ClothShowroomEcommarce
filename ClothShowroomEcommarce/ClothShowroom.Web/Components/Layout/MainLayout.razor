@@ -7,6 +7,7 @@
 @inject IJSRuntime JS
 @inject ShopperSession Shopper
 @inject StorefrontAnalytics Analytics
+@inject ClothShowroom.DataAccess.Managers.INotificationManager Notifications
 @implements IDisposable
 
 <div class="shop-shell">
@@ -50,10 +51,52 @@
                 }
                 <a href="/track">Track Order</a>
             </nav>
-            <div class="shop-tools">
-                <a class="icon-btn" href="/products" title="Search">⌕</a>
-                <a class="icon-btn" href="/cart" title="Cart">
-                    🛍
+                        <div class="shop-tools">
+                <a class="icon-btn" href="/products" title="Search" aria-label="Search">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                </a>
+
+                <div class="notif-wrap">
+                    <button class="icon-btn notif-btn" type="button" title="Notifications" aria-label="Notifications" @onclick="ToggleNotif">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg>
+                        @if (_notifUnread > 0)
+                        {
+                            <span class="cart-count notif-count">@(_notifUnread > 99 ? "99+" : _notifUnread.ToString())</span>
+                        }
+                    </button>
+                    @if (_notifOpen)
+                    {
+                        <div class="notif-panel">
+                            <div class="notif-panel-head">
+                                <strong>Notifications</strong>
+                                @if (_notifUnread > 0)
+                                {
+                                    <button type="button" class="link-btn" @onclick="MarkAllNotifsRead">Mark all read</button>
+                                }
+                            </div>
+                            <div class="notif-list">
+                                @if (_notifications.Count == 0)
+                                {
+                                    <div class="notif-empty">No notifications yet.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var n in _notifications)
+                                    {
+                                        <a class="notif-item @(n.IsRead ? "" : "unread")" href="@ResolveNotifUrl(n)" @onclick="() => OpenNotif(n)">
+                                            <div class="notif-title">@n.Title</div>
+                                            <div class="notif-msg">@n.Message</div>
+                                            <div class="notif-time">@TimeAgo(n.CreatedAt)</div>
+                                        </a>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <a class="icon-btn" href="/cart" title="Cart" aria-label="Cart">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8V6a6 6 0 1 1 12 0v2"/><path d="M3 8h18l-1 13H4L3 8Z"/></svg>
                     @if (_count > 0) { <span class="cart-count">@_count</span> }
                 </a>
                 @if (_user?.Identity?.IsAuthenticated == true && _isStaff)
@@ -126,6 +169,10 @@
 @code {
     private ClaimsPrincipal? _user;
     private int _count;
+    private int _notifUnread;
+    private bool _notifOpen;
+    private string? _visitorKey;
+    private List<ClothShowroom.DataAccess.Managers.NotificationItem> _notifications = new();
     private List<Category> _navCategories = new();
 
     private bool _isStaff => _user?.IsInRole("Admin") == true || _user?.IsInRole("Manager") == true || _user?.IsInRole("Cashier") == true;
@@ -140,6 +187,7 @@
         _user = state.User;
         _count = CartSvc.Count;
         CartSvc.Changed += OnCartChanged;
+        Notifications.Changed += OnNotifChanged;
 
         using (var scope = ScopeFactory.CreateScope())
         {
@@ -158,6 +206,81 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
+    private void OnNotifChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await LoadNotificationsAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        if (_isCustomer)
+        {
+            var idText = _user?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(idText, out var cid))
+            {
+                _notifUnread = await Notifications.CountUnreadCustomerAsync(cid);
+                _notifications = await Notifications.GetCustomerAsync(cid, 12);
+                return;
+            }
+        }
+        else if (!_isStaff && !string.IsNullOrWhiteSpace(_visitorKey))
+        {
+            _notifUnread = await Notifications.CountUnreadVisitorAsync(_visitorKey);
+            _notifications = await Notifications.GetVisitorAsync(_visitorKey, 12);
+            return;
+        }
+
+        _notifUnread = 0;
+        _notifications = new();
+    }
+
+    private async Task ToggleNotif()
+    {
+        _notifOpen = !_notifOpen;
+        if (_notifOpen) await LoadNotificationsAsync();
+    }
+
+    private async Task OpenNotif(ClothShowroom.DataAccess.Managers.NotificationItem n)
+    {
+        _notifOpen = false;
+        if (!n.IsRead) await Notifications.MarkReadAsync(n.Id);
+    }
+
+    private async Task MarkAllNotifsRead()
+    {
+        if (_isCustomer)
+        {
+            var idText = _user?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (int.TryParse(idText, out var cid)) await Notifications.MarkAllCustomerReadAsync(cid);
+        }
+        else if (!_isStaff && !string.IsNullOrWhiteSpace(_visitorKey))
+        {
+            await Notifications.MarkAllVisitorReadAsync(_visitorKey);
+        }
+        await LoadNotificationsAsync();
+    }
+
+    private string ResolveNotifUrl(ClothShowroom.DataAccess.Managers.NotificationItem n)
+    {
+        if (!_isCustomer && !_isStaff && n.Kind == "chat-reply") return "/";
+        return string.IsNullOrWhiteSpace(n.Url) ? "/" : n.Url;
+    }
+
+    private static string TimeAgo(DateTime utc)
+    {
+        var t = utc.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(utc, DateTimeKind.Utc) : utc.ToUniversalTime();
+        var span = DateTime.UtcNow - t;
+        if (span.TotalMinutes < 1) return "now";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}m ago";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours}h ago";
+        if (span.TotalDays < 7) return $"{(int)span.TotalDays}d ago";
+        return t.ToLocalTime().ToString("dd MMM");
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
@@ -166,6 +289,9 @@
         {
             var key = await JS.InvokeAsync<string>("clothiqueVisitor.key");
             Shopper.VisitorKey = key;
+            _visitorKey = key;
+            await LoadNotificationsAsync();
+            StateHasChanged();
 
             BrowserGeo? saved = null;
             try { saved = await JS.InvokeAsync<BrowserGeo?>("clothiqueVisitor.savedLocation"); }
@@ -183,5 +309,9 @@
         }
     }
 
-    public void Dispose() => CartSvc.Changed -= OnCartChanged;
+    public void Dispose()
+    {
+        CartSvc.Changed -= OnCartChanged;
+        Notifications.Changed -= OnNotifChanged;
+    }
 }

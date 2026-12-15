@@ -216,6 +216,7 @@ public class ChatConversation
 {
     public int Id { get; set; }
     public string VisitorKey { get; set; } = "";
+    public int? CustomerId { get; set; }
     public string CustomerName { get; set; } = "Guest";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime LastMessageAt { get; set; } = DateTime.UtcNow;
@@ -466,5 +467,23 @@ public class ErrorLog
     public string? StackTrace { get; set; }
     public string? RequestPath { get; set; }
     public string? UserName { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class AppNotification
+{
+    public int Id { get; set; }
+    /// <summary>Staff, Customer, or Visitor (guest chat).</summary>
+    public string RecipientType { get; set; } = "";
+    public int? RecipientUserId { get; set; }
+    public int? CustomerId { get; set; }
+    public string VisitorKey { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string Url { get; set; } = "";
+    public int? OrderId { get; set; }
+    public int? ChatConversationId { get; set; }
+    public bool IsRead { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

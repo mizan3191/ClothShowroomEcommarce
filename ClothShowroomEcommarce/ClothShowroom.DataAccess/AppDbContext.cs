@@ -53,6 +53,7 @@ public class AppDbContext : DbContext
     public DbSet<CartSnapshotItem> CartSnapshotItems => Set<CartSnapshotItem>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
+    public DbSet<AppNotification> Notifications => Set<AppNotification>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
@@ -508,6 +509,18 @@ public class AppDbContext : DbContext
             e.Property(x => x.RequestPath).HasMaxLength(500);
             e.Property(x => x.UserName).HasMaxLength(200);
             e.HasIndex(x => x.CreatedAt);
+        });
+        modelBuilder.Entity<AppNotification>(e =>
+        {
+            e.Property(x => x.RecipientType).HasMaxLength(20);
+            e.Property(x => x.VisitorKey).HasMaxLength(80);
+            e.Property(x => x.Kind).HasMaxLength(40);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Message).HasMaxLength(500);
+            e.Property(x => x.Url).HasMaxLength(300);
+            e.HasIndex(x => new { x.RecipientType, x.CustomerId, x.IsRead, x.CreatedAt });
+            e.HasIndex(x => new { x.RecipientType, x.VisitorKey, x.IsRead, x.CreatedAt });
+            e.HasIndex(x => new { x.RecipientType, x.IsRead, x.CreatedAt });
         });
     }
 }

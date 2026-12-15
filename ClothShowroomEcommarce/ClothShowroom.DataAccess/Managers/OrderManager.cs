@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.DataAccess.Search;
@@ -11,11 +11,13 @@ public class OrderManager : IOrderManager
 {
     private readonly AppDbContext _db;
     private readonly ProductCatalogCache _catalog;
+    private readonly INotificationManager _notifications;
 
-    public OrderManager(AppDbContext db, ProductCatalogCache catalog)
+    public OrderManager(AppDbContext db, ProductCatalogCache catalog, INotificationManager notifications)
     {
         _db = db;
         _catalog = catalog;
+        _notifications = notifications;
     }
 
     public async Task<(Order? Order, string? Error)> PlaceAsync(PlaceOrderRequest request)
@@ -137,6 +139,19 @@ public class OrderManager : IOrderManager
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
             _catalog.Invalidate();
+
+            try
+            {
+                var label = order.OrderNumber ?? ($"#{order.Id}");
+                await _notifications.AddForStaffAsync(
+                    kind: "order",
+                    title: "New order placed",
+                    message: $"{label} • {order.ContactName} • ৳{order.TotalAmount:N0}",
+                    url: $"/admin/order/{order.Id}",
+                    orderId: order.Id);
+            }
+            catch { /* notification failure must not break order placement */ }
+
             return (order, null);
         }
         catch (DbUpdateException)
@@ -343,7 +358,7 @@ public class OrderManager : IOrderManager
                         UnitAmount = item.UnitPrice,
                         ReferenceNumber = order.OrderNumber,
                         PartyName = order.ContactName,
-                        Note = "Order cancelled · stock restored",
+                        Note = "Order cancelled Â· stock restored",
                         PerformedBy = "Staff",
                         CreatedAt = DateTime.UtcNow
                     });
@@ -396,6 +411,23 @@ public class OrderManager : IOrderManager
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
         if (stockChanged) _catalog.Invalidate();
+
+        try
+        {
+            if (order.CustomerId is int cid && cid > 0)
+            {
+                var label = order.OrderNumber ?? $"#{order.Id}";
+                await _notifications.AddForCustomerAsync(
+                    customerId: cid,
+                    kind: "order-status",
+                    title: "Order status updated",
+                    message: $"{label} is now {status}.",
+                    url: $"/track?order={Uri.EscapeDataString(label)}",
+                    orderId: order.Id);
+            }
+        }
+        catch { /* notification failure must not break status update */ }
+
         return (true, null);
     }
 

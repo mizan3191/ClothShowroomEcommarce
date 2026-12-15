@@ -24,6 +24,7 @@ public static class DataDependencyInjection
         services.AddScoped<IPurchaseManager, PurchaseManager>();
         services.AddScoped<IAuditLogManager, AuditLogManager>();
         services.AddScoped<IErrorLogManager, ErrorLogManager>();
+        services.AddSingleton<INotificationManager, NotificationManager>();
         return services;
     }
 }
