@@ -3,6 +3,7 @@
 @layout EmptyLayout
 @attribute [Authorize(Policy = "PageAccess")]
 @inject IPurchaseManager Purchases
+@inject IShowroomProfileManager ShowroomProfiles
 @inject IJSRuntime JS
 
 <PageTitle>Purchase Invoice @(_purchase?.PurchaseNumber ?? "") — Clothique Staff</PageTitle>
@@ -32,10 +33,16 @@
     {
         <div class="receipt-paper">
             <div class="receipt-brand">
-                <div class="rb-name">CLOTHIQUE</div>
-                <div class="rb-sub">Cloth Showroom</div>
-                <div class="rb-meta">123 Showroom Road, Dhaka</div>
-                <div class="rb-meta">+880 1700 000000 · hello@clothique.local</div>
+                <div class="rb-name">@BrandName</div>
+                <div class="rb-sub">@BrandTagline</div>
+                @if (!string.IsNullOrWhiteSpace(ShowroomAddressLine))
+                {
+                    <div class="rb-meta">@ShowroomAddressLine</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(ShowroomContactLine))
+                {
+                    <div class="rb-meta">@ShowroomContactLine</div>
+                }
             </div>
 
             <div class="receipt-title">Purchase / Stock-In Slip</div>
@@ -129,7 +136,7 @@
             }
 
             <div class="receipt-footer">
-                <div class="thanks">Stock received — Clothique</div>
+                <div class="thanks">Stock received — @BrandName</div>
                 <div>Internal purchase record. Keep for accounts.</div>
             </div>
         </div>
@@ -139,11 +146,22 @@
 @code {
     [Parameter] public int Id { get; set; }
     private Purchase? _purchase;
+    private ShowroomProfile _showroom = new();
     private bool _loading = true;
+
+    private string BrandName => string.IsNullOrWhiteSpace(_showroom.BrandName) ? ShowroomProfile.DefaultBrandName : _showroom.BrandName.Trim();
+    private string BrandTagline => string.IsNullOrWhiteSpace(_showroom.BrandTagline) ? ShowroomProfile.DefaultBrandTagline : _showroom.BrandTagline.Trim();
+
+    private string ShowroomAddressLine =>
+        string.Join(", ", (_showroom.Address ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private string ShowroomContactLine =>
+        string.Join(" · ", new[] { _showroom.Phone, _showroom.Email }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     protected override async Task OnInitializedAsync()
     {
         _purchase = await Purchases.GetAsync(Id);
+        _showroom = await ShowroomProfiles.GetAsync();
         _loading = false;
     }
 

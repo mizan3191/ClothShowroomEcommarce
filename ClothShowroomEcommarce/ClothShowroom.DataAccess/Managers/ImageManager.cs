@@ -83,6 +83,8 @@ public class ImageManager : IImageManager
         if (usedByProduct) return;
         var usedByCategory = await _db.Categories.AnyAsync(x => x.StoredImageId == id);
         if (usedByCategory) return;
+        var usedByShowroom = await _db.ShowroomProfiles.AnyAsync(x => x.ShowroomImageId == id);
+        if (usedByShowroom) return;
 
         var entity = await _db.StoredImages.FindAsync(id);
         if (entity is null) return;

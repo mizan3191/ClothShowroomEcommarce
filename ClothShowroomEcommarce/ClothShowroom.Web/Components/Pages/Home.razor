@@ -1,9 +1,10 @@
 @page "/"
 @inject IProductManager Products
 @inject ICategoryManager Categories
+@inject IShowroomProfileManager ShowroomProfiles
 @implements IDisposable
 
-<PageTitle>Clothique — Premium Cloth Showroom</PageTitle>
+<PageTitle>@($"{BrandName} — Premium {BrandTagline}")</PageTitle>
 
 @if (_categories.Count > 0)
 {
@@ -56,9 +57,9 @@
     <div class="wrap">
         <div class="section-head">
             <div>
-                <span class="eyebrow">Shop by category</span>
-                <h2>Collections for every wardrobe</h2>
-                <p>From festive panjabi to everyday kurti, find the pieces that fit your story.</p>
+                <span class="eyebrow">@CategoryEyebrow</span>
+                <h2>@CategoryHeading</h2>
+                <p>@CategoryDescription</p>
             </div>
             <a class="link-arrow" href="/products">View all products</a>
         </div>
@@ -100,9 +101,9 @@
     <div class="wrap">
         <div class="section-head">
             <div>
-                <span class="eyebrow">Featured edit</span>
-                <h2>This week's most loved</h2>
-                <p>Signature pieces chosen by our showroom stylists.</p>
+                <span class="eyebrow">@FeaturedEyebrow</span>
+                <h2>@FeaturedHeading</h2>
+                <p>@FeaturedDescription</p>
             </div>
             <a class="link-arrow" href="/products">Shop all</a>
         </div>
@@ -138,16 +139,19 @@
         <div class="panel" style="overflow:hidden;background:var(--brand);color:#fff;border:0">
             <div style="display:grid;grid-template-columns:1.2fr .8fr;gap:20px;align-items:center;padding:38px 40px">
                 <div>
-                    <span class="eyebrow" style="color:var(--gold-soft)">Visit the showroom</span>
-                    <h2 style="font-size:2.3rem;margin:10px 0 10px;color:#fff">Feel the fabric before you decide.</h2>
-                    <p style="color:#bfc9c2;max-width:520px">Our showroom team can help with sizing, styling and custom tailoring. Walk in or book a private viewing.</p>
+                    @if (!string.IsNullOrWhiteSpace(_showroom.ShowroomEyebrow))
+                    {
+                        <span class="eyebrow" style="color:var(--gold-soft)">@_showroom.ShowroomEyebrow</span>
+                    }
+                    <h2 style="font-size:2.3rem;margin:10px 0 10px;color:#fff">@_showroom.ShowroomHeading</h2>
+                    <p style="color:#bfc9c2;max-width:520px">@_showroom.ShowroomDescription</p>
                     <div class="hero-actions">
                         <a class="btn btn-gold" href="/products">Browse online</a>
                         <a class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.35)" href="/track">Track an order</a>
                     </div>
                 </div>
                 <div style="border-radius:var(--radius);overflow:hidden;aspect-ratio:16/10;border:5px solid rgba(255,255,255,.12)">
-                    <img src="/images/cotton-panjabi.svg" alt="Showroom collection" style="width:100%;height:100%;object-fit:cover" />
+                    <img src="@ShowroomImageUrl" alt="@_showroom.ShowroomHeading" style="width:100%;height:100%;object-fit:cover" />
                 </div>
             </div>
         </div>
@@ -158,14 +162,32 @@
     private List<Product> _featured = new();
     private List<Category> _categories = new();
     private List<(Category Parent, List<Category> Children)> _styleRows = new();
+    private ShowroomProfile _showroom = new();
     private int _activeSlide;
     private bool _sliderPaused;
     private DateTime _lastInteractionUtc = DateTime.UtcNow;
     private CancellationTokenSource? _sliderCts;
 
+    private string BrandName => Or(_showroom.BrandName, ShowroomProfile.DefaultBrandName);
+    private string BrandTagline => Or(_showroom.BrandTagline, ShowroomProfile.DefaultBrandTagline);
+    private string CategoryEyebrow => Or(_showroom.CategoryEyebrow, ShowroomProfile.DefaultCategoryEyebrow);
+    private string CategoryHeading => Or(_showroom.CategoryHeading, ShowroomProfile.DefaultCategoryHeading);
+    private string CategoryDescription => Or(_showroom.CategoryDescription, ShowroomProfile.DefaultCategoryDescription);
+    private string FeaturedEyebrow => Or(_showroom.FeaturedEyebrow, ShowroomProfile.DefaultFeaturedEyebrow);
+    private string FeaturedHeading => Or(_showroom.FeaturedHeading, ShowroomProfile.DefaultFeaturedHeading);
+    private string FeaturedDescription => Or(_showroom.FeaturedDescription, ShowroomProfile.DefaultFeaturedDescription);
+
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    private string ShowroomImageUrl => string.IsNullOrWhiteSpace(_showroom.ShowroomImageUrl)
+        ? "/images/cotton-panjabi.svg"
+        : _showroom.ShowroomImageUrl;
+
     protected override async Task OnInitializedAsync()
     {
         _featured = await Products.GetFeaturedAsync(8);
+        _showroom = await ShowroomProfiles.GetAsync();
         var all = await Categories.GetAllAsync(activeOnly: true);
 
         _categories = all

@@ -142,3 +142,17 @@ public interface IErrorLogManager
     Task DeleteAsync(int id);
     Task ClearAsync();
 }
+
+/// <summary>
+/// Single-row storefront content: footer "Visit Us" block and the home page
+/// showroom section (text + image). Managed from Admin → Showroom Info.
+/// </summary>
+public interface IShowroomProfileManager
+{
+    Task<ShowroomProfile> GetAsync();
+    Task<(bool Ok, string? Error)> SaveAsync(
+        ShowroomProfile profile,
+        ImageUploadRequest? uploadedImage = null,
+        bool removeImage = false,
+        string? updatedBy = null);
+}

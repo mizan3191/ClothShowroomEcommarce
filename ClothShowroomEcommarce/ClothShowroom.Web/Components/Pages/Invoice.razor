@@ -1,153 +1,357 @@
 ﻿@page "/invoice/{Id:int}"
 @layout EmptyLayout
 @attribute [Authorize(Policy = "Staff")]
+@using System.Globalization
 @inject IOrderManager Orders
+@inject IShowroomProfileManager ShowroomProfiles
 @inject IJSRuntime JS
 
-<PageTitle>Invoice @(_order?.OrderNumber ?? "") — Clothique</PageTitle>
+<PageTitle>@(_order is null ? "Invoice" : $"Invoice · {_order.OrderNumber}") — @BrandName</PageTitle>
+<HeadContent>
+    <link rel="stylesheet" href="css/receipt.css" />
+</HeadContent>
 
-<div class="receipt-shell">
-    <div class="receipt-toolbar no-print">
-        <a class="btn btn-outline btn-sm" href="/admin/order/@Id">← Back to order</a>
-        <div class="row-actions">
-            <button class="btn btn-sm" @onclick="PrintAsync">Print</button>
-            <a class="btn btn-yellow btn-sm" href="/api/invoice/@Id/pdf" target="_blank">Download</a>
-        </div>
+<div class="rcpt-page">
+
+    <div class="rcpt-toolbar no-print">
+        <button class="rcpt-btn rcpt-btn--primary" type="button" @onclick="PrintAsync">
+            <span aria-hidden="true">🖨</span> Print invoice
+        </button>
+        <a class="rcpt-btn rcpt-btn--ghost" href="/admin/order/@Id">← Back to order</a>
+        <a class="rcpt-btn rcpt-btn--ghost" href="/api/invoice/@Id/pdf" target="_blank" rel="noopener">Download PDF</a>
+        <span class="rcpt-toolbar__hint">80 mm thermal · 3.5 in</span>
     </div>
 
     @if (_loading)
     {
-        <div class="receipt-paper"><p class="muted" style="text-align:center">Loading invoice…</p></div>
+        <div class="rcpt-missing"><p>Loading invoice…</p></div>
     }
     else if (_order is null)
     {
-        <div class="receipt-paper">
-            <div style="text-align:center;padding:24px 0">
-                <h3 style="margin-bottom:6px">Invoice not found</h3>
-                <p class="muted">This order does not exist.</p>
-            </div>
+        <div class="rcpt-missing">
+            <h3>Invoice not found</h3>
+            <p>This order does not exist.</p>
         </div>
     }
     else
     {
-        <div class="receipt-paper">
-            <div class="receipt-brand">
-                <div class="rb-name">CLOTHIQUE</div>
-                <div class="rb-sub">Cloth Showroom</div>
-                <div class="rb-meta">123 Showroom Road, Dhaka</div>
-                <div class="rb-meta">+880 1700 000000 · hello@clothique.local</div>
+        var order = _order;
+
+        <article class="rcpt-paper" id="receipt">
+
+            @* ── Brand ─────────────────────────────────────────── *@
+            <header class="rcpt-brand">
+                <div class="rcpt-logo" aria-hidden="true">@BrandMark</div>
+                <h1 class="rcpt-name">@BrandName</h1>
+                <div class="rcpt-tag">@BrandTagline</div>
+                @if (!string.IsNullOrWhiteSpace(ShowroomAddressLine))
+                {
+                    <div class="rcpt-addr">@ShowroomAddressLine</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(ShowroomContactLine))
+                {
+                    <div class="rcpt-addr">@ShowroomContactLine</div>
+                }
+            </header>
+
+            <div class="rcpt-rule"></div>
+
+            @* ── Invoice number + date ─────────────────────────── *@
+            <div class="rcpt-headline">
+                <div class="rcpt-orderno">@order.OrderNumber</div>
+                <div class="rcpt-date">@order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy · h:mm tt")</div>
             </div>
 
-            <div class="receipt-title">Sales Invoice</div>
+            @* ── Meta ──────────────────────────────────────────── *@
+            <dl class="rcpt-meta">
+                @if (!string.IsNullOrWhiteSpace(order.ContactName))
+                {
+                    <div class="rcpt-meta__row">
+                        <dt>Customer</dt>
+                        <dd>@order.ContactName</dd>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(order.ContactPhone))
+                {
+                    <div class="rcpt-meta__row">
+                        <dt>Phone</dt>
+                        <dd>@order.ContactPhone</dd>
+                    </div>
+                }
+                <div class="rcpt-meta__row">
+                    <dt>Order status</dt>
+                    <dd>@order.Status</dd>
+                </div>
+                <div class="rcpt-meta__row">
+                    <dt>Payment method</dt>
+                    <dd>@PaymentLabels.Customer(order.RequestedPaymentMethod)</dd>
+                </div>
+                @if (order.AwaitingOnlinePayment)
+                {
+                    <div class="rcpt-meta__row">
+                        <dt>Payment</dt>
+                        <dd>Awaiting verification</dd>
+                    </div>
+                }
+                @if (PaymentLabels.IsOnline(order.RequestedPaymentMethod) && !string.IsNullOrWhiteSpace(order.PaymentSender))
+                {
+                    <div class="rcpt-meta__row">
+                        <dt>Sender</dt>
+                        <dd>@order.PaymentSender</dd>
+                    </div>
+                }
+                @if (PaymentLabels.IsOnline(order.RequestedPaymentMethod) && !string.IsNullOrWhiteSpace(order.PaymentReference))
+                {
+                    <div class="rcpt-meta__row">
+                        <dt>TrxID</dt>
+                        <dd>@order.PaymentReference</dd>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(order.HandledBy))
+                {
+                    <div class="rcpt-meta__row">
+                        <dt>Served by</dt>
+                        <dd>@order.HandledBy</dd>
+                    </div>
+                }
+            </dl>
 
-            <div class="receipt-meta">
-                <div class="receipt-meta-row"><span class="k">Invoice No</span><span class="v">@_order.OrderNumber</span></div>
-                <div class="receipt-meta-row"><span class="k">Date</span><span class="v">@_order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</span></div>
-                <div class="receipt-meta-row"><span class="k">Order Type</span><span class="v">@_order.Channel</span></div>
-                <div class="receipt-meta-row"><span class="k">Status</span><span class="v">@_order.Status</span></div>
-                <div class="receipt-meta-row"><span class="k">Payment</span><span class="v">@_order.PaymentState</span></div>
-                <div class="receipt-meta-row"><span class="k">Method</span><span class="v">@PaymentLabels.Customer(_order.RequestedPaymentMethod)</span></div>
-                @if (PaymentLabels.IsOnline(_order.RequestedPaymentMethod))
-                {
-                    <div class="receipt-meta-row"><span class="k">Sender</span><span class="v">@(string.IsNullOrWhiteSpace(_order.PaymentSender) ? "—" : _order.PaymentSender)</span></div>
-                    <div class="receipt-meta-row"><span class="k">TrxID</span><span class="v">@(string.IsNullOrWhiteSpace(_order.PaymentReference) ? "—" : _order.PaymentReference)</span></div>
-                }
-                @if (!string.IsNullOrWhiteSpace(_order.HandledBy))
-                {
-                    <div class="receipt-meta-row"><span class="k">Served by</span><span class="v">@_order.HandledBy</span></div>
-                }
+            @* ── Items ─────────────────────────────────────────── *@
+            <div class="rcpt-items__head">
+                <span>Item</span>
+                <span>Amount</span>
             </div>
 
-            <div class="receipt-meta" style="padding-top:0">
-                <div class="receipt-meta-row"><span class="k">Customer</span><span class="v">@_order.ContactName</span></div>
-                @if (!string.IsNullOrWhiteSpace(_order.ContactPhone))
+            <div class="rcpt-items">
+                @foreach (var item in order.Items)
                 {
-                    <div class="receipt-meta-row"><span class="k">Phone</span><span class="v">@_order.ContactPhone</span></div>
-                }
-                @if (!string.IsNullOrWhiteSpace(_order.DeliveryAddress) || !string.IsNullOrWhiteSpace(_order.City))
-                {
-                    <div class="receipt-meta-row">
-                        <span class="k">Address</span>
-                        <span class="v">@_order.DeliveryAddress@(!string.IsNullOrWhiteSpace(_order.City) ? $", {_order.City}" : "")</span>
+                    <div class="rcpt-item">
+                        <div class="rcpt-item__main">
+                            <span class="rcpt-item__name">@item.ProductName</span>
+                            <span class="rcpt-item__amount">@Money(item.LineTotal)</span>
+                        </div>
+                        <div class="rcpt-item__sub">
+                            <span>@item.Quantity × @Money(item.UnitPrice)</span>
+                            @if (!string.IsNullOrWhiteSpace(item.Options))
+                            {
+                                <span>· @item.Options</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(item.Sku))
+                            {
+                                <span>· @item.Sku</span>
+                            }
+                        </div>
                     </div>
                 }
             </div>
 
-            <table class="receipt-table">
-                <thead>
-                    <tr>
-                        <th>Item</th>
-                        <th class="num">Qty × Price</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var i in _order.Items)
-                    {
-                        <tr>
-                            <td>
-                                <div class="receipt-item-name">@i.ProductName</div>
-                                <div class="receipt-item-sub">@OptionLabel(i)@(string.IsNullOrWhiteSpace(i.Sku) ? "" : $" · {i.Sku}")</div>
-                            </td>
-                            <td class="num">@i.Quantity × ৳@i.UnitPrice.ToString("N0") = <strong>৳@i.LineTotal.ToString("N0")</strong></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-
-            <div class="receipt-totals">
-                <div><span>Subtotal</span><span>৳@_order.Subtotal.ToString("N0")</span></div>
-                <div><span>Delivery</span><span>৳@_order.DeliveryCharge.ToString("N0")</span></div>
-                @if (_order.Discount > 0)
+            @* ── Totals ────────────────────────────────────────── *@
+            <div class="rcpt-totals">
+                <div class="rcpt-totals__row">
+                    <span>Subtotal</span>
+                    <span>@Money(order.Subtotal)</span>
+                </div>
+                <div class="rcpt-totals__row">
+                    <span>Delivery</span>
+                    <span>@Money(order.DeliveryCharge)</span>
+                </div>
+                @if (order.Discount > 0)
                 {
-                    <div><span>Discount</span><span>- ৳@_order.Discount.ToString("N0")</span></div>
-                }
-                <div class="grand"><span>Grand Total</span><span>৳@_order.TotalAmount.ToString("N0")</span></div>
-                <div class="paid"><span>Paid</span><span>৳@_order.PaidAmount.ToString("N0")</span></div>
-                <div class="@(_order.DueAmount > 0 ? "due" : "")"><span>Due</span><span>৳@_order.DueAmount.ToString("N0")</span></div>
-                @if (_order.PaidAmount > _order.TotalAmount)
-                {
-                    <div><span>Change</span><span>৳@(_order.PaidAmount - _order.TotalAmount).ToString("N0")</span></div>
+                    <div class="rcpt-totals__row rcpt-totals__row--save">
+                        <span>Discount</span>
+                        <span>−@Money(order.Discount)</span>
+                    </div>
                 }
             </div>
 
-            @if (_order.Payments.Count > 0)
+            <div class="rcpt-grand">
+                <span class="rcpt-grand__label">Total</span>
+                <span class="rcpt-grand__value">@Money(order.TotalAmount)</span>
+                @* 45° status watermark — anchored just above the TOTAL row so it sits
+                   in the same visual spot on short and long receipts. *@
+                @if (!string.IsNullOrWhiteSpace(WatermarkLabel))
+                {
+                    <div class="rcpt-watermark rcpt-watermark--@WatermarkSlug" aria-hidden="true"><span>@WatermarkLabel</span></div>
+                }
+            </div>
+
+            <div class="rcpt-totals">
+                <div class="rcpt-totals__row">
+                    <span>Paid</span>
+                    <span>@Money(order.PaidAmount)</span>
+                </div>
+                @if (order.DueAmount > 0)
+                {
+                    <div class="rcpt-totals__row rcpt-totals__row--due">
+                        <span>Due</span>
+                        <span>@Money(order.DueAmount)</span>
+                    </div>
+                }
+                @if (order.PaidAmount > order.TotalAmount)
+                {
+                    <div class="rcpt-totals__row">
+                        <span>Change</span>
+                        <span>@Money(order.PaidAmount - order.TotalAmount)</span>
+                    </div>
+                }
+            </div>
+
+            @* ── Payments ──────────────────────────────────────── *@
+            @if (order.Payments.Count > 0)
             {
-                <div class="receipt-payments">
-                    <h4>Payment details</h4>
-                    @foreach (var p in _order.Payments.OrderBy(p => p.PaidAt))
+                <section class="rcpt-payments">
+                    @foreach (var payment in order.Payments.OrderBy(p => p.PaidAt))
                     {
-                        <div class="receipt-payment-row">
-                            <span>@PaymentLabels.Staff(p.Method) · @p.PaidAt.ToLocalTime().ToString("dd MMM, hh:mm tt")</span>
-                            <span>৳@p.Amount.ToString("N0")</span>
+                        <div class="rcpt-payments__row">
+                            <span class="rcpt-payments__method">@PaymentLabels.Staff(payment.Method)</span>
+                            <span class="rcpt-payments__meta">
+                                @payment.PaidAt.ToLocalTime().ToString("dd MMM, h:mm tt")@(string.IsNullOrWhiteSpace(payment.Reference) ? string.Empty : $" · #{ShortReference(payment.Reference)}")
+                            </span>
+                            <span class="rcpt-payments__amt">@Money(payment.Amount)</span>
                         </div>
                     }
+                </section>
+            }
+
+            @* ── Fulfilment details ────────────────────────────── *@
+            @if (!string.IsNullOrWhiteSpace(DeliveryAddressLine))
+            {
+                <section class="rcpt-box">
+                    <div class="rcpt-box__title">Deliver to</div>
+                    @if (!string.IsNullOrWhiteSpace(order.ContactName))
+                    {
+                        <div class="rcpt-box__line"><strong>@order.ContactName</strong></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(order.ContactPhone))
+                    {
+                        <div class="rcpt-box__line">@order.ContactPhone</div>
+                    }
+                    <div class="rcpt-box__line">@DeliveryAddressLine</div>
+                </section>
+            }
+            @if (!string.IsNullOrWhiteSpace(order.Note))
+            {
+                <section class="rcpt-box">
+                    <div class="rcpt-box__title">Note</div>
+                    <div class="rcpt-box__line">@order.Note</div>
+                </section>
+            }
+
+            @* ── Barcode ───────────────────────────────────────── *@
+            @if (BarcodeBars.Count > 0)
+            {
+                <div class="rcpt-barcode">
+                    <svg class="rcpt-barcode__svg"
+                         viewBox="0 0 @BarcodeWidth.ToString("0.##", CultureInfo.InvariantCulture) 40"
+                         preserveAspectRatio="none"
+                         role="img"
+                         aria-label="Barcode @order.OrderNumber"
+                         shape-rendering="crispEdges">
+                        @foreach (var bar in BarcodeBars)
+                        {
+                            <rect x="@bar.X.ToString("0.##", CultureInfo.InvariantCulture)"
+                                  y="0"
+                                  width="@bar.Width.ToString("0.##", CultureInfo.InvariantCulture)"
+                                  height="40"
+                                  fill="#1c1a16" />
+                        }
+                    </svg>
+                    <div class="rcpt-barcode__text">@order.OrderNumber</div>
                 </div>
             }
 
-            <div class="receipt-footer">
-                <div class="thanks">Thank you for shopping with Clothique</div>
-                <div>Exchange within 7 days with receipt.</div>
-            </div>
-        </div>
+            @* ── Footer ────────────────────────────────────────── *@
+            <footer class="rcpt-footer">
+                <div class="rcpt-thanks">@InvoiceThanks</div>
+                <p class="rcpt-footnote">@InvoiceReturnNote</p>
+                <div class="rcpt-credit">@($"{BrandName} Sales") · @PrintedAt.ToString("dd MMM yyyy · h:mm tt")</div>
+            </footer>
+        </article>
     }
 </div>
 
 @code {
     [Parameter] public int Id { get; set; }
+
     private Order? _order;
+    private ShowroomProfile _showroom = new();
     private bool _loading = true;
+
+    public DateTime PrintedAt { get; private set; } = DateTime.Now;
+    public IReadOnlyList<Code39Barcode.Bar> BarcodeBars { get; private set; } = Array.Empty<Code39Barcode.Bar>();
+    public float BarcodeWidth { get; private set; }
+
+    private string BrandMark => Or(_showroom.BrandMark, ShowroomProfile.DefaultBrandMark);
+    private string BrandName => Or(_showroom.BrandName, ShowroomProfile.DefaultBrandName);
+    private string BrandTagline => Or(_showroom.BrandTagline, ShowroomProfile.DefaultBrandTagline);
+    private string InvoiceThanks => Or(_showroom.InvoiceThanks, ShowroomProfile.DefaultInvoiceThanks);
+    private string InvoiceReturnNote => Or(_showroom.InvoiceReturnNote, ShowroomProfile.DefaultInvoiceReturnNote);
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    private string ShowroomAddressLine =>
+        string.Join(", ", (_showroom.Address ?? "")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.Trim().TrimEnd(',').Trim())
+            .Where(x => x.Length > 0));
+
+    private string ShowroomContactLine =>
+        string.Join(" · ", new[] { _showroom.Phone, _showroom.Email }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    /// <summary>Diagonal watermark text: PAID, DUE, UNPAID or CANCELLED.</summary>
+    private string WatermarkLabel => _order switch
+    {
+        null => string.Empty,
+        { Status: OrderStatus.Cancelled } => "CANCELLED",
+        { PaymentState: PaymentStatus.Paid } => "PAID",
+        { PaymentState: PaymentStatus.Partial } => "DUE",
+        { DueAmount: > 0 } => "DUE",
+        _ => "UNPAID"
+    };
+
+    private string WatermarkSlug => WatermarkLabel.ToLowerInvariant();
+
+    private string DeliveryAddressLine
+    {
+        get
+        {
+            if (_order is null) return string.Empty;
+            var parts = new[] { _order.DeliveryAddress, _order.City, _order.Area }
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Select(x => x!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            return string.Join(", ", parts);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        PrintedAt = DateTime.Now;
         _order = await Orders.GetAsync(Id);
+        _showroom = await ShowroomProfiles.GetAsync();
+        if (_order is not null)
+        {
+            BarcodeBars = Code39Barcode.Build(_order.OrderNumber, out var barcodeWidth);
+            BarcodeWidth = barcodeWidth;
+        }
         _loading = false;
     }
 
-    private static string OptionLabel(OrderItem i)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!string.IsNullOrWhiteSpace(i.Options)) return i.Options;
-        var parts = new[] { i.Sku }.Where(x => !string.IsNullOrWhiteSpace(x));
-        return string.Join(" · ", parts);
+        if (!firstRender || _order is null)
+            return;
+
+        try { await JS.InvokeVoidAsync("clothiqueReceiptFit"); }
+        catch { /* page-size fit is a progressive enhancement */ }
+    }
+
+    private static string Money(decimal amount) => $"৳{amount:N0}";
+
+    private static string ShortReference(string? reference)
+    {
+        var value = (reference ?? string.Empty).Trim();
+        return value.Length <= 14 ? value : value[^14..];
     }
 
     private async Task PrintAsync()
@@ -155,4 +359,3 @@
         try { await JS.InvokeVoidAsync("window.print"); } catch { }
     }
 }
-

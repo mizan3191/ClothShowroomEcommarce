@@ -3,6 +3,7 @@
 @inject ChatService Chat
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthState
+@inject IServiceScopeFactory ScopeFactory
 @using System.Security.Claims
 
 @if (_ready)
@@ -31,9 +32,9 @@
     {
         <div class="chat-panel" role="dialog" aria-label="Chat with the showroom">
             <header class="chat-head">
-                <div class="chat-head-avatar">C</div>
+                <div class="chat-head-avatar">@BrandMark</div>
                 <div class="chat-head-copy">
-                    <strong>Clothique Showroom</strong>
+                    <strong>@BrandName Showroom</strong>
                     <span><i class="chat-online"></i> Usually replies in a few minutes</span>
                 </div>
                 <button class="chat-head-close" @onclick="Toggle" aria-label="Close chat">×</button>
@@ -94,6 +95,12 @@
     private List<ChatMessage> _messages = new();
     private string _draft = "";
     private string _name = "";
+    private ShowroomProfile _showroom = new();
+
+    private string BrandMark => Or(_showroom.BrandMark, ShowroomProfile.DefaultBrandMark);
+    private string BrandName => Or(_showroom.BrandName, ShowroomProfile.DefaultBrandName);
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
     private bool HasUnread => _conversation is { CustomerUnread: > 0 };
 
@@ -106,6 +113,11 @@
         try
         {
             _visitorKey = await JS.InvokeAsync<string>("clothiqueChat.visitorKey");
+            using (var scope = ScopeFactory.CreateScope())
+            {
+                var showroom = scope.ServiceProvider.GetRequiredService<IShowroomProfileManager>();
+                _showroom = await showroom.GetAsync();
+            }
             await RefreshAsync();
         }
         catch

@@ -16,7 +16,7 @@ public class AppDbContext : DbContext
     {
         nameof(Category), nameof(Product), nameof(ProductVariant), nameof(Supplier),
         nameof(Purchase), nameof(PurchaseItem), nameof(SupplierPayment), nameof(StockMovement),
-        nameof(AppUser), nameof(Order), nameof(Payment)
+        nameof(AppUser), nameof(Order), nameof(Payment), nameof(ShowroomProfile)
     };
 
     private static readonly HashSet<string> AuditIgnoredProperties = new(StringComparer.OrdinalIgnoreCase)
@@ -54,6 +54,7 @@ public class AppDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
     public DbSet<AppNotification> Notifications => Set<AppNotification>();
+    public DbSet<ShowroomProfile> ShowroomProfiles => Set<ShowroomProfile>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
@@ -521,6 +522,35 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.RecipientType, x.CustomerId, x.IsRead, x.CreatedAt });
             e.HasIndex(x => new { x.RecipientType, x.VisitorKey, x.IsRead, x.CreatedAt });
             e.HasIndex(x => new { x.RecipientType, x.IsRead, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<ShowroomProfile>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.BrandMark).HasMaxLength(2);
+            e.Property(x => x.BrandName).HasMaxLength(60);
+            e.Property(x => x.BrandTagline).HasMaxLength(80);
+            e.Property(x => x.CategoryEyebrow).HasMaxLength(120);
+            e.Property(x => x.CategoryHeading).HasMaxLength(200);
+            e.Property(x => x.CategoryDescription).HasMaxLength(1000);
+            e.Property(x => x.FeaturedEyebrow).HasMaxLength(120);
+            e.Property(x => x.FeaturedHeading).HasMaxLength(200);
+            e.Property(x => x.FeaturedDescription).HasMaxLength(1000);
+            e.Property(x => x.InvoiceThanks).HasMaxLength(200);
+            e.Property(x => x.InvoiceReturnNote).HasMaxLength(300);
+            e.Property(x => x.FooterBlurb).HasMaxLength(400);
+            e.Property(x => x.VisitUsTitle).HasMaxLength(80);
+            e.Property(x => x.Address).HasMaxLength(400);
+            e.Property(x => x.Phone).HasMaxLength(80);
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.ShowroomEyebrow).HasMaxLength(120);
+            e.Property(x => x.ShowroomHeading).HasMaxLength(200);
+            e.Property(x => x.ShowroomDescription).HasMaxLength(1000);
+            e.Property(x => x.ShowroomImageUrl).HasMaxLength(500);
+            e.Property(x => x.UpdatedBy).HasMaxLength(120);
+            e.HasOne(x => x.ShowroomImage).WithMany()
+                .HasForeignKey(x => x.ShowroomImageId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

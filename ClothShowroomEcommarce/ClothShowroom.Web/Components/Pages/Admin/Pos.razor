@@ -4,7 +4,10 @@
 @using System.Security.Claims
 @inject IProductManager Products
 @inject IOrderManager Orders
+@inject ICustomerManager Customers
 @inject AuthenticationStateProvider AuthState
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>Counter sale — Clothique Staff</PageTitle>
 
@@ -12,9 +15,15 @@
     <div>
         <span class="eyebrow">Point of sale</span>
         <h1 style="font-size:2.3rem">New counter sale</h1>
-        <p class="muted">Build a walk-in order and collect payment at the showroom counter.</p>
+        <p class="muted">Scan a product label and it drops straight into the basket — or pick products by hand.</p>
     </div>
-    <a class="btn btn-outline btn-sm" href="/admin/counter-orders">Counter order history</a>
+    <div class="row-actions">
+        @if (_canPrintLabels)
+        {
+            <a class="btn btn-outline btn-sm" href="/admin/barcode-labels">Barcode labels</a>
+        }
+        <a class="btn btn-outline btn-sm" href="/admin/counter-orders">Counter order history</a>
+    </div>
 </div>
 
 @if (_message is not null)
@@ -53,14 +62,61 @@
     </div>
 
     <div class="panel pos-cart">
+        <div class="pos-scan-box">
+            <div class="pos-scan">
+                <span class="pos-scan-ico" aria-hidden="true">▥</span>
+                <input class="input pos-scan-input" @ref="_scanInput" placeholder="Scan barcode here…" autocomplete="off" spellcheck="false" aria-label="Scan product barcode" />
+                <button type="button" class="btn btn-outline btn-sm" @onclick="AddTypedScanAsync">Add</button>
+            </div>
+            <div class="pos-scan-hint">Each scan adds that exact size &amp; colour to the basket. You can also type a SKU and press <b>Add</b>.</div>
+        </div>
         <div class="panel-head">
             <h3>Sale basket</h3>
             <span class="badge">@_lines.Sum(l => l.Quantity) item(s)</span>
         </div>
         <div class="panel-body">
+            @if (_doneOrder is not null)
+            {
+                <div class="pos-done">
+                    <div class="pos-done-head">
+                        <span class="pos-done-tick">✓</span>
+                        <span>Sale <b>@_doneOrder</b> completed</span>
+                    </div>
+                    <div class="pos-done-row"><span>Bill</span><span>৳@_doneBill.ToString("N0")</span></div>
+                    <div class="pos-done-row"><span>Cash received</span><span>৳@_doneReceived.ToString("N0")</span></div>
+                    @if (_doneChange > 0)
+                    {
+                        <div class="pos-done-return">
+                            <div class="pos-done-return-info">
+                                <span class="pos-done-return-label">Return to customer</span>
+                                <span class="pos-done-return-math">৳@_doneReceived.ToString("N0") − ৳@_doneBill.ToString("N0")</span>
+                            </div>
+                            <span class="pos-done-big">৳@_doneChange.ToString("N0")</span>
+                        </div>
+                    }
+                    else if (_doneDue > 0)
+                    {
+                        <div class="pos-done-return due">
+                            <div class="pos-done-return-info">
+                                <span class="pos-done-return-label">Still due</span>
+                                <span class="pos-done-return-math">৳@_doneBill.ToString("N0") − ৳@_doneReceived.ToString("N0")</span>
+                            </div>
+                            <span class="pos-done-big">৳@_doneDue.ToString("N0")</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="pos-done-exact">Exact amount — nothing to return.</div>
+                    }
+                    <button type="button" class="btn btn-outline btn-sm btn-block" style="margin-top:10px" @onclick="DismissDone">Start next sale</button>
+                </div>
+            }
             @if (_lines.Count == 0)
             {
-                <div class="table-empty" style="padding:30px 10px"><div class="e-ico">⌗</div>Select products to begin.</div>
+                @if (_doneOrder is null)
+                {
+                    <div class="table-empty" style="padding:30px 10px"><div class="e-ico">⌗</div>Select products to begin.</div>
+                }
             }
             else
             {
@@ -83,16 +139,63 @@
                 </div>
             }
 
-            <div class="field-row">
+            <div class="field">
+                <label>Phone</label>
+                <input class="input" type="text" inputmode="numeric" maxlength="11" placeholder="01XXXXXXXXX" autocomplete="off"
+                       @ref="_phoneInput"
+                       value="@_phone"
+                       @oninput="OnPhoneInput" />
+                @if (_phoneError is not null)
+                {
+                    <span class="pos-phone-err">@_phoneError</span>
+                }
+                else if (_phone.Length > 0 && _phone.Length < 11)
+                {
+                    <span class="pos-phone-hint">@_phone.Length / 11 digits</span>
+                }
+            </div>
+
+            @if (_selectedCustomer is not null)
+            {
+                <div class="pos-cust-box selected">
+                    <div>
+                        <b>@_selectedCustomer.FullName</b>
+                        <div class="small muted">@_selectedCustomer.Phone · existing customer</div>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="ClearSelectedCustomer">Change</button>
+                </div>
+            }
+            else if (_checkingPhone)
+            {
+                <div class="pos-cust-box"><span class="small muted">Checking phone…</span></div>
+            }
+            else if (_phoneMatches.Count > 0)
+            {
+                <div class="pos-cust-box">
+                    <div class="pos-cust-title">Existing customer found — select to use</div>
+                    @foreach (var c in _phoneMatches)
+                    {
+                        <button type="button" class="pos-cust-pick" @onclick="() => SelectCustomer(c)">
+                            <span><b>@c.FullName</b> <span class="small muted">@c.Phone</span></span>
+                            <span class="btn btn-outline btn-sm">Select</span>
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                @if (_phoneChecked)
+                {
+                    <div class="pos-cust-box new">
+                        <b>New customer</b>
+                        <span class="small muted">No customer found with this number — this name &amp; number will be saved as a new customer.</span>
+                    </div>
+                }
                 <div class="field">
                     <label>Customer name</label>
-                    <input class="input" @bind="_customerName" placeholder="Walk-in Customer" />
+                    <input class="input" @bind="_customerName" placeholder="Customer name" />
                 </div>
-                <div class="field">
-                    <label>Phone</label>
-                    <input class="input" @bind="_phone" placeholder="01XXXXXXXXX" />
-                </div>
-            </div>
+            }
             <div class="field">
                 <label>Discount (৳)</label>
                 <input class="input" type="number" step="1" min="0" @bind="_discount" />
@@ -113,10 +216,41 @@
                     </select>
                 </div>
                 <div class="field">
-                    <label>Amount received</label>
-                    <input class="input" type="number" step="1" @bind="_amountPaid" />
+                    <label>Money exchange (৳)</label>
+                    <input class="input" type="number" step="1" min="0" placeholder="Cash given" @bind="_amountPaid" @bind:event="oninput" />
                 </div>
             </div>
+
+            @if (Total > 0)
+            {
+                <div class="pos-quick-cash">
+                    @foreach (var v in QuickCash())
+                    {
+                        <button type="button" class="pos-cash-chip @(_amountPaid == v ? "on" : "")" @onclick="() => SetAmountPaid(v)">৳@v.ToString("N0")</button>
+                    }
+                </div>
+            }
+
+            @if (_amountPaid is > 0)
+            {
+                var paidNow = _amountPaid.Value;
+                var diff = paidNow - Total;
+                <div class="pos-change @(diff > 0 ? "ok" : diff < 0 ? "due" : "exact")">
+                    <div class="pos-change-info">
+                        <span class="pos-change-label">
+                            @(diff > 0 ? "Return to customer" : diff < 0 ? "Still due" : "Exact amount — nothing to return")
+                        </span>
+                        @if (diff != 0)
+                        {
+                            <span class="pos-change-math">৳@paidNow.ToString("N0") − ৳@Total.ToString("N0")</span>
+                        }
+                    </div>
+                    @if (diff != 0)
+                    {
+                        <span class="pos-change-amt">৳@Math.Abs(diff).ToString("N0")</span>
+                    }
+                </div>
+            }
 
             <button class="btn btn-block" @onclick="Checkout" disabled="@(_busy || _lines.Count == 0)">
                 @(_busy ? "Processing…" : "Complete sale")
@@ -160,29 +294,197 @@
     private string _search = "";
     private string _customerName = "";
     private string _phone = "";
+    private Customer? _selectedCustomer;
+    private List<Customer> _phoneMatches = new();
+    private bool _checkingPhone;
+    private bool _phoneChecked;
+    private string? _phoneError;
+    private int _lookupSeq;
     private decimal _discount;
-    private decimal _amountPaid;
+    private decimal? _amountPaid;
     private PaymentMethod _method = PaymentMethod.Cash;
     private string? _message;
+    private string? _doneOrder;
+    private decimal _doneBill;
+    private decimal _doneReceived;
+    private decimal _doneChange;
+    private decimal _doneDue;
     private bool _error;
     private bool _busy;
+    private bool _canPrintLabels;
+    private ElementReference _scanInput;
+    private ElementReference _phoneInput;
+    private DotNetObjectReference<Pos>? _selfRef;
 
     private List<Product> _filtered => string.IsNullOrWhiteSpace(_search)
         ? _all
         : _all.Where(p => p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
-            || p.Brand.Contains(_search, StringComparison.OrdinalIgnoreCase)).ToList();
+            || p.Brand.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || p.Variants.Any(v => v.Sku.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+                || v.Size.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+                || v.Color.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
 
     private decimal Subtotal => _lines.Sum(l => l.LineTotal);
     private decimal Total => Math.Max(0, Subtotal - _discount);
 
+    /// <summary>Cash amounts a cashier is likely to receive: exact total plus the next round notes.</summary>
+    private List<decimal> QuickCash()
+    {
+        var total = Total;
+        if (total <= 0) return new List<decimal>();
+        var values = new List<decimal> { total };
+        foreach (var step in new[] { 50m, 100m, 500m, 1000m })
+        {
+            var v = Math.Ceiling(total / step) * step;
+            if (!values.Contains(v)) values.Add(v);
+        }
+        return values.OrderBy(v => v).Take(4).ToList();
+    }
+
+    private void SetAmountPaid(decimal value)
+    {
+        _amountPaid = value;
+        _message = null;
+    }
+
+    private void DismissDone()
+    {
+        _doneOrder = null;
+        _message = null;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _all = (await Products.GetAllAsync()).Where(p => p.IsActive).ToList();
+        var state = await AuthState.GetAuthenticationStateAsync();
+        _canPrintLabels = StaffPageAccess.Can(state.User, StaffPages.BarcodeLabels);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _selfRef = DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("clothiqueBarcode.attach", _scanInput, _selfRef);
+            await JS.InvokeVoidAsync("clothiqueBarcode.focus", _scanInput);
+            await JS.InvokeVoidAsync("clothiquePhone.digitsOnly", _phoneInput, 11);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _selfRef?.Dispose();
+        await ValueTask.CompletedTask;
     }
 
     private async Task OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") await Task.CompletedTask;
+    }
+
+    /// <summary>Called from barcode-scan.js when the scanner sends Enter after a code.</summary>
+    [JSInvokable]
+    public Task HandleBarcodeAsync(string? code) => InvokeAsync(() =>
+    {
+        ProcessBarcode(code);
+        StateHasChanged();
+    });
+
+    private async Task AddTypedScanAsync()
+    {
+        string code;
+        try { code = await JS.InvokeAsync<string>("clothiqueBarcode.read", _scanInput) ?? ""; }
+        catch (JSDisconnectedException) { return; }
+        if (code.Length > 0) ProcessBarcode(code);
+        try { await JS.InvokeVoidAsync("clothiqueBarcode.focus", _scanInput); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private static string VariantOptions(ProductVariant v) =>
+        string.Join(" / ", new[] { v.Size, v.Color }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private static string LineLabel(Product product, ProductVariant variant)
+    {
+        var options = VariantOptions(variant);
+        return options.Length == 0 ? product.Name : $"{product.Name} · {options}";
+    }
+
+    private (Product Product, ProductVariant Variant)? FindVariantByCode(string code)
+    {
+        // Labels print a compact code ("V" + variant id); typed SKUs are also accepted.
+        if (VariantBarcode.TryParseCompact(code, out var variantId))
+        {
+            foreach (var p in _all)
+                foreach (var v in p.Variants)
+                    if (v.Id == variantId) return (p, v);
+            return null;
+        }
+
+        var normalized = VariantBarcode.NormalizeSku(code);
+        if (normalized.Length == 0) return null;
+        foreach (var p in _all)
+            foreach (var v in p.Variants)
+                if (VariantBarcode.NormalizeSku(v.Sku) == normalized) return (p, v);
+        return null;
+    }
+
+    private void ProcessBarcode(string? raw)
+    {
+        var code = (raw ?? "").Trim();
+        if (code.Length == 0) return;
+
+        var hit = FindVariantByCode(code);
+        if (hit is null)
+        {
+            _error = true;
+            _message = $"No active product matches barcode “{code}”. Check the product is active, or pick it from the list on the left.";
+            return;
+        }
+
+        var (product, variant) = hit.Value;
+        var label = LineLabel(product, variant);
+        if (!variant.IsActive)
+        {
+            _error = true;
+            _message = $"{label} is hidden — enable that size/colour in the product editor before selling it.";
+            return;
+        }
+        if (variant.StockQuantity <= 0)
+        {
+            _error = true;
+            _message = $"{label} is out of stock.";
+            return;
+        }
+
+        var existing = _lines.FirstOrDefault(l => l.VariantId == variant.Id);
+        if (existing is not null)
+        {
+            if (existing.Quantity >= existing.MaxStock)
+            {
+                _error = true;
+                _message = $"Only {existing.MaxStock} in stock for {label}.";
+                return;
+            }
+            existing.Quantity++;
+        }
+        else
+        {
+            _lines.Add(new PosLine
+            {
+                VariantId = variant.Id,
+                Name = product.Name,
+                Options = VariantOptions(variant),
+                Price = variant.Price,
+                Quantity = 1,
+                MaxStock = variant.StockQuantity
+            });
+        }
+
+        _doneOrder = null;
+        _error = false;
+        _message = $"Added {label} · ৳{variant.Price:N0}";
     }
 
     private void OpenProduct(Product p)
@@ -206,7 +508,7 @@
             {
                 VariantId = v.Id,
                 Name = _picking.Name,
-                Options = $"{v.Size} / {v.Color}".Trim(' ', '/'),
+                Options = VariantOptions(v),
                 Price = v.Price,
                 Quantity = 1,
                 MaxStock = v.StockQuantity
@@ -217,7 +519,23 @@
             existing.Quantity++;
         }
         _picking = null;
+        _doneOrder = null;
         _message = null;
+        _ = FocusScanSoonAsync();
+    }
+
+    private async Task FocusScanSoonAsync()
+    {
+        try
+        {
+            await Task.Yield();
+            await InvokeAsync(StateHasChanged);
+            await JS.InvokeVoidAsync("clothiqueBarcode.focus", _scanInput);
+        }
+        catch (Exception)
+        {
+            // Focus is a convenience only — never surface JS/circuit errors for it.
+        }
     }
 
     private void ChangeQty(PosLine line, int delta)
@@ -231,14 +549,96 @@
         _lines.Clear();
         _discount = 0;
         _amountPaid = 0;
-        _customerName = "";
-        _phone = "";
+        ResetCustomer();
+        _doneOrder = null;
         _message = null;
     }
+
+    /// <summary>Runs on every phone keystroke: enforces the 11-digit / leading-0 rule and looks up the customer.</summary>
+    private async Task OnPhoneInput(ChangeEventArgs e)
+    {
+        _phone = new string((Convert.ToString(e.Value) ?? "").Where(char.IsDigit).Take(11).ToArray());
+        _selectedCustomer = null;
+        _phoneMatches.Clear();
+        _phoneChecked = false;
+        _checkingPhone = false;
+        _phoneError = null;
+        _message = null;
+
+        if (_phone.Length == 0) return;
+        if (_phone[0] != '0')
+        {
+            _phoneError = "Phone number must start with 0.";
+            return;
+        }
+        if (_phone.Length < 11) return;
+        if (_phone.Length > 11 || !_phone.All(char.IsDigit))
+        {
+            _phoneError = "Phone number must be exactly 11 digits.";
+            return;
+        }
+
+        _checkingPhone = true;
+        StateHasChanged();
+        var seq = ++_lookupSeq;
+        var found = await Customers.GetAllAsync(_phone);
+        if (seq != _lookupSeq) return;
+        _phoneMatches = found
+            .Where(c => string.Equals((c.Phone ?? "").Trim(), _phone, StringComparison.Ordinal))
+            .ToList();
+        _checkingPhone = false;
+        _phoneChecked = true;
+    }
+
+    private void SelectCustomer(Customer customer)
+    {
+        _selectedCustomer = customer;
+        _customerName = customer.FullName;
+        _message = null;
+    }
+
+    private void ClearSelectedCustomer()
+    {
+        _selectedCustomer = null;
+        _customerName = "";
+    }
+
+    private void ResetCustomer()
+    {
+        _phone = "";
+        _customerName = "";
+        _selectedCustomer = null;
+        _phoneMatches.Clear();
+        _phoneChecked = false;
+        _checkingPhone = false;
+        _phoneError = null;
+        _lookupSeq++;
+    }
+
+    private bool PhoneIsValid() =>
+        _phone.Length == 11 && _phone[0] == '0' && _phone.All(char.IsDigit);
 
     private async Task Checkout()
     {
         if (_lines.Count == 0) return;
+        if (!PhoneIsValid())
+        {
+            _error = true;
+            _message = "Enter a valid 11-digit phone number starting with 0.";
+            return;
+        }
+        if (_selectedCustomer is null && _phoneMatches.Count > 0)
+        {
+            _error = true;
+            _message = "This number already belongs to a customer — select the customer first.";
+            return;
+        }
+        if (_selectedCustomer is null && string.IsNullOrWhiteSpace(_customerName))
+        {
+            _error = true;
+            _message = "Enter the new customer's name.";
+            return;
+        }
         _busy = true;
         _message = null;
         try
@@ -248,7 +648,8 @@
 
             var request = new PlaceOrderRequest
             {
-                CustomerName = string.IsNullOrWhiteSpace(_customerName) ? "Walk-in Customer" : _customerName,
+                CustomerId = _selectedCustomer?.Id,
+                CustomerName = _selectedCustomer?.FullName ?? _customerName.Trim(),
                 Phone = _phone,
                 Channel = OrderChannel.Counter,
                 HandledBy = by,
@@ -265,7 +666,8 @@
                 return;
             }
 
-            var paid = _amountPaid <= 0 ? order.TotalAmount : Math.Min(_amountPaid, order.TotalAmount);
+            var received = _amountPaid is null or <= 0 ? order.TotalAmount : _amountPaid.Value;
+            var paid = Math.Min(received, order.TotalAmount);
             if (paid > 0)
             {
                 var (ok, payErr) = await Orders.CollectPaymentAsync(order.Id, paid, _method, by, "", "Counter sale");
@@ -277,13 +679,23 @@
                 }
             }
 
+            var change = Math.Max(0, received - paid);
+            var due = Math.Max(0, order.TotalAmount - paid);
+            _doneOrder = order.OrderNumber;
+            _doneBill = order.TotalAmount;
+            _doneReceived = received;
+            _doneChange = change;
+            _doneDue = due;
             _error = false;
-            _message = $"Sale {order.OrderNumber} completed · ৳{paid:N0} collected.";
+            _message = change > 0
+                ? $"Sale {order.OrderNumber} completed · ৳{paid:N0} collected · Return ৳{change:N0} to customer."
+                : due > 0
+                    ? $"Sale {order.OrderNumber} completed · ৳{paid:N0} collected · ৳{due:N0} still due."
+                    : $"Sale {order.OrderNumber} completed · ৳{paid:N0} collected.";
             _lines.Clear();
             _discount = 0;
             _amountPaid = 0;
-            _customerName = "";
-            _phone = "";
+            ResetCustomer();
             _all = (await Products.GetAllAsync()).Where(p => p.IsActive).ToList();
         }
         finally { _busy = false; }

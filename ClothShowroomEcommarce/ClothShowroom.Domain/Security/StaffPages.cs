@@ -17,7 +17,9 @@ public static class StaffPages
     public const string Chat = "chat";
     public const string Insights = "insights";
     public const string AiAnalysis = "ai-analysis";
+    public const string ShowroomInfo = "showroom-info";
     public const string Products = "products";
+    public const string BarcodeLabels = "barcode-labels";
     public const string ProductStock = "product-stock";
     public const string Categories = "categories";
     public const string Suppliers = "suppliers";
@@ -40,7 +42,9 @@ public static class StaffPages
         new PageDef(Chat, "Live Chat", "Answer storefront visitors in real time.", "Engage", "/admin/chat"),
         new PageDef(Insights, "Customer Insights", "Search demand, abandoned carts and customer areas.", "Engage", "/admin/insights"),
         new PageDef(AiAnalysis, "AI Analysis", "Ask in Bangla about sales, stock, orders and customers. Read-only — never changes data.", "Engage", "/admin/ai-analysis"),
+        new PageDef(ShowroomInfo, "Showroom Info", "Footer contact details and the home page showroom section, including its image.", "Engage", "/admin/showroom-info"),
         new PageDef(Products, "Products", "Catalog, variants and stock levels.", "Catalog", "/admin/products"),
+        new PageDef(BarcodeLabels, "Barcode Labels", "Print scannable size and colour wise barcode labels for products.", "Catalog", "/admin/barcode-labels"),
         new PageDef(ProductStock, "Stock & Profit", "Buy price, sell price, sold revenue and realised profit for every product.", "Catalog", "/admin/product-stock"),
         new PageDef(Categories, "Categories", "Collections and subcategories.", "Catalog", "/admin/categories"),
         new PageDef(Suppliers, "Suppliers", "Supplier directory and purchase totals.", "Inventory", "/admin/suppliers"),
@@ -62,7 +66,7 @@ public static class StaffPages
     {
         "Manager" => new[]
         {
-            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, AiAnalysis, Products, ProductStock, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
+            Dashboard, OnlineOrders, CounterOrders, Pos, Chat, Insights, AiAnalysis, ShowroomInfo, Products, BarcodeLabels, ProductStock, Categories, Suppliers, Purchases, StockHistory, Customers, Payments
         },
         "Cashier" => new[] { Dashboard, CounterOrders, Pos, Chat },
         _ => Array.Empty<string>()
@@ -124,6 +128,7 @@ public static class StaffPages
 
         if (p is "/admin" or "/admin/") return new[] { Dashboard };
         if (p.StartsWith("/admin/product-stock")) return new[] { ProductStock, Products };
+        if (p.StartsWith("/admin/barcode-labels")) return new[] { BarcodeLabels, Products };
         if (p.StartsWith("/admin/products")) return new[] { Products };
         if (p is "/admin/orders" or "/admin/online-orders") return new[] { OnlineOrders };
         if (p is "/admin/counter-orders") return new[] { CounterOrders };
@@ -132,6 +137,7 @@ public static class StaffPages
         if (p is "/admin/chat") return new[] { Chat };
         if (p is "/admin/insights") return new[] { Insights };
         if (p is "/admin/ai-analysis") return new[] { AiAnalysis };
+        if (p is "/admin/showroom-info") return new[] { ShowroomInfo };
         if (p is "/admin/categories") return new[] { Categories };
         if (p.StartsWith("/admin/suppliers")) return new[] { Suppliers };
         if (p.StartsWith("/admin/purchase-invoice")) return new[] { Purchases };

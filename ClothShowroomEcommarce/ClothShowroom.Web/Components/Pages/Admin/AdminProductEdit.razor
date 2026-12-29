@@ -19,7 +19,13 @@
         <h1 style="font-size:2.2rem">@(IsNew ? "New product" : _product.Name)</h1>
         <p class="muted">@(IsNew ? "Add a product with pricing, imagery and variants." : "Update product details, pricing and stock.")</p>
     </div>
-    <a class="btn btn-outline btn-sm" href="/admin/products">Back to products</a>
+    <div class="row-actions">
+        @if (!IsNew && _product.Id > 0)
+        {
+            <a class="btn btn-outline btn-sm" href="/admin/barcode-labels?product=@_product.Id">Print barcode labels</a>
+        }
+        <a class="btn btn-outline btn-sm" href="/admin/products">Back to products</a>
+    </div>
 </div>
 
 @if (_message is not null)

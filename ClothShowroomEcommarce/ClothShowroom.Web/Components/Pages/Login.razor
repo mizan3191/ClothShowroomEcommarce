@@ -7,6 +7,7 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @using Microsoft.AspNetCore.Http
 @inject IUserManager UserMgr
+@inject IShowroomProfileManager ShowroomProfiles
 
 <PageTitle>Sign in — Clothique Staff</PageTitle>
 
@@ -22,10 +23,10 @@
     <div class="auth-panel">
         <div class="auth-card">
             <a class="brand-lockup" href="/" style="margin-bottom:26px">
-                <span class="brand-mark">C</span>
+                <span class="brand-mark">@BrandMark</span>
                 <span>
-                    <span class="brand-name">CLOTHIQUE</span>
-                    <span class="brand-sub">Cloth Showroom</span>
+                    <span class="brand-name">@BrandName</span>
+                    <span class="brand-sub">@BrandTagline</span>
                 </span>
             </a>
             <span class="eyebrow">Welcome back</span>
@@ -71,9 +72,17 @@
     [SupplyParameterFromForm(FormName = "LoginForm")] public string Password { get; set; } = null!;
     [SupplyParameterFromForm(FormName = "LoginForm")] public bool RememberMe { get; set; }
     private string? Error { get; set; }
+    private ShowroomProfile _showroom = new();
+
+    private string BrandMark => Or(_showroom.BrandMark, ShowroomProfile.DefaultBrandMark);
+    private string BrandName => Or(_showroom.BrandName, ShowroomProfile.DefaultBrandName);
+    private string BrandTagline => Or(_showroom.BrandTagline, ShowroomProfile.DefaultBrandTagline);
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
     protected override async Task OnInitializedAsync()
     {
+        _showroom = await ShowroomProfiles.GetAsync();
         Username ??= "";
         Password ??= "";
         if (HttpContext is null || !HttpMethods.IsPost(HttpContext.Request.Method)) return;

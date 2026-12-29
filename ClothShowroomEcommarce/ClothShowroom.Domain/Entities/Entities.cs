@@ -470,6 +470,67 @@ public class ErrorLog
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// Editable storefront showroom content: the footer "Visit Us" block and the
+/// home page "Visit the showroom" section (including an image). A single row
+/// (Id = 1) is kept and managed from Admin → Showroom Info.
+/// </summary>
+public class ShowroomProfile
+{
+    public const int SingletonId = 1;
+
+    public const string DefaultBrandMark = "C";
+    public const string DefaultBrandName = "CLOTHIQUE";
+    public const string DefaultBrandTagline = "Cloth Showroom";
+    public const string DefaultCategoryEyebrow = "Shop by category";
+    public const string DefaultCategoryHeading = "Collections for every wardrobe";
+    public const string DefaultCategoryDescription = "From festive panjabi to everyday kurti, find the pieces that fit your story.";
+    public const string DefaultFeaturedEyebrow = "Featured edit";
+    public const string DefaultFeaturedHeading = "This week's most loved";
+    public const string DefaultFeaturedDescription = "Signature pieces chosen by our showroom stylists.";
+    public const string DefaultInvoiceThanks = "Thank you for shopping with Clothique";
+    public const string DefaultInvoiceReturnNote = "Exchange within 7 days with receipt.";
+
+    public int Id { get; set; } = SingletonId;
+
+    // ── Brand / logo lockup ──────────────────────────────────────────────
+    public string BrandMark { get; set; } = DefaultBrandMark;
+    public string BrandName { get; set; } = DefaultBrandName;
+    public string BrandTagline { get; set; } = DefaultBrandTagline;
+
+    // ── Home page "Shop by category" section ─────────────────────────────
+    public string CategoryEyebrow { get; set; } = DefaultCategoryEyebrow;
+    public string CategoryHeading { get; set; } = DefaultCategoryHeading;
+    public string CategoryDescription { get; set; } = DefaultCategoryDescription;
+
+    // ── Home page "Featured edit" section ────────────────────────────────
+    public string FeaturedEyebrow { get; set; } = DefaultFeaturedEyebrow;
+    public string FeaturedHeading { get; set; } = DefaultFeaturedHeading;
+    public string FeaturedDescription { get; set; } = DefaultFeaturedDescription;
+
+    // ── Invoice receipt footer ───────────────────────────────────────────
+    public string InvoiceThanks { get; set; } = DefaultInvoiceThanks;
+    public string InvoiceReturnNote { get; set; } = DefaultInvoiceReturnNote;
+
+    // ── Footer ───────────────────────────────────────────────────────────
+    public string FooterBlurb { get; set; } = "Premium fabric, thoughtful tailoring and a showroom experience built around you.";
+    public string VisitUsTitle { get; set; } = "Visit Us";
+    public string Address { get; set; } = "123 Showroom Road,\nDhaka, Bangladesh";
+    public string Phone { get; set; } = "+880 1700 000000";
+    public string Email { get; set; } = "hello@clothique.local";
+
+    // ── Home page "Visit the showroom" section ───────────────────────────
+    public string ShowroomEyebrow { get; set; } = "Visit the showroom";
+    public string ShowroomHeading { get; set; } = "Feel the fabric before you decide.";
+    public string ShowroomDescription { get; set; } = "Our showroom team can help with sizing, styling and custom tailoring. Walk in or book a private viewing.";
+    public string ShowroomImageUrl { get; set; } = "/images/cotton-panjabi.svg";
+    public int? ShowroomImageId { get; set; }
+    public StoredImage? ShowroomImage { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
+    public string UpdatedBy { get; set; } = "";
+}
+
 public class AppNotification
 {
     public int Id { get; set; }

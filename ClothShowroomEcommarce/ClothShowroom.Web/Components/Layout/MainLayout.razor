@@ -15,10 +15,10 @@
     <header class="shop-header">
         <div class="wrap shop-header-inner">
             <a class="brand-lockup" href="/">
-                <span class="brand-mark">C</span>
+                <span class="brand-mark">@BrandMark</span>
                 <span>
-                    <span class="brand-name">CLOTHIQUE</span>
-                    <span class="brand-sub">Cloth Showroom</span>
+                    <span class="brand-name">@BrandName</span>
+                    <span class="brand-sub">@BrandTagline</span>
                 </span>
             </a>
             <nav class="shop-nav">
@@ -129,13 +129,16 @@
         <div class="wrap footer-inner">
             <div>
                 <div class="brand-lockup" style="margin-bottom:14px">
-                    <span class="brand-mark" style="background:rgba(255,255,255,.1);color:var(--gold-soft)">C</span>
+                    <span class="brand-mark" style="background:rgba(255,255,255,.1);color:var(--gold-soft)">@BrandMark</span>
                     <span>
-                        <span class="brand-name">CLOTHIQUE</span>
-                        <span class="brand-sub" style="color:#9fb3aa">Cloth Showroom</span>
+                        <span class="brand-name">@BrandName</span>
+                        <span class="brand-sub" style="color:#9fb3aa">@BrandTagline</span>
                     </span>
                 </div>
-                <p>Premium fabric, thoughtful tailoring and a showroom experience built around you.</p>
+                @if (!string.IsNullOrWhiteSpace(_showroom.FooterBlurb))
+                {
+                    <p style="white-space:pre-line">@_showroom.FooterBlurb</p>
+                }
             </div>
             <div>
                 <h4>Shop</h4>
@@ -152,13 +155,32 @@
                 <a href="/login">Staff Login</a>
             </div>
             <div>
-                <h4>Visit Us</h4>
-                <p style="margin-bottom:10px">123 Showroom Road,<br />Dhaka, Bangladesh</p>
-                <p>+880 1700 000000<br />hello@clothique.local</p>
+                <h4>@(!string.IsNullOrWhiteSpace(_showroom.VisitUsTitle) ? _showroom.VisitUsTitle : "Visit Us")</h4>
+                @if (!string.IsNullOrWhiteSpace(_showroom.Address))
+                {
+                    <p style="margin-bottom:10px;white-space:pre-line">@_showroom.Address</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(_showroom.Phone) || !string.IsNullOrWhiteSpace(_showroom.Email))
+                {
+                    <p>
+                        @if (!string.IsNullOrWhiteSpace(_showroom.Phone))
+                        {
+                            @_showroom.Phone
+                            @if (!string.IsNullOrWhiteSpace(_showroom.Email))
+                            {
+                                <br />
+                            }
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_showroom.Email))
+                        {
+                            @_showroom.Email
+                        }
+                    </p>
+                }
             </div>
         </div>
         <div class="wrap footer-bottom">
-            <span>© 2026 Clothique Cloth Showroom. All rights reserved.</span>
+            <span>© 2026 @BrandName @BrandTagline. All rights reserved.</span>
             <span>Cash on delivery · Secure showroom payments</span>
         </div>
     </footer>
@@ -174,6 +196,13 @@
     private string? _visitorKey;
     private List<ClothShowroom.DataAccess.Managers.NotificationItem> _notifications = new();
     private List<Category> _navCategories = new();
+    private ShowroomProfile _showroom = new();
+
+    private string BrandMark => Or(_showroom.BrandMark, ShowroomProfile.DefaultBrandMark);
+    private string BrandName => Or(_showroom.BrandName, ShowroomProfile.DefaultBrandName);
+    private string BrandTagline => Or(_showroom.BrandTagline, ShowroomProfile.DefaultBrandTagline);
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
     private bool _isStaff => _user?.IsInRole("Admin") == true || _user?.IsInRole("Manager") == true || _user?.IsInRole("Cashier") == true;
     private bool _isCustomer => _user?.IsInRole("Customer") == true;
@@ -197,6 +226,9 @@
                 .Where(c => c.ParentCategoryId is null)
                 .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
                 .ToList();
+
+            var showroom = scope.ServiceProvider.GetRequiredService<IShowroomProfileManager>();
+            _showroom = await showroom.GetAsync();
         }
     }
 

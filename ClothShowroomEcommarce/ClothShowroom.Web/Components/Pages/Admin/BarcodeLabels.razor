@@ -1,0 +1,386 @@
+@page "/admin/barcode-labels"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@using System.Globalization
+@inject IProductManager Products
+@inject IShowroomProfileManager ShowroomProfiles
+@inject IJSRuntime JS
+
+<PageTitle>Barcode labels — Clothique Staff</PageTitle>
+
+<div class="barcode-page" style="@($"--label-w:{Num(_size.WidthMm)}mm;--label-h:{Num(_size.HeightMm)}mm")">
+    @* Per-page paper size so each label prints as one physical thermal label. *@
+    @((MarkupString)$"<style>@page {{ size: {Num(_size.WidthMm)}mm {Num(_size.HeightMm)}mm; margin: 0; }}</style>")
+
+    <div class="no-print">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+            <div>
+                <span class="eyebrow">Catalog</span>
+                <h1 style="font-size:2.3rem">Barcode labels</h1>
+                <p class="muted">Pick a product from the dropdown, then set how many stickers to print for each size &amp; colour — or give one number for every variant. Every scan of a label adds that exact size &amp; colour to the counter sale basket.</p>
+            </div>
+            <div class="row-actions">
+                <a class="btn btn-outline btn-sm" href="/admin/products">Back to products</a>
+                <a class="btn btn-outline btn-sm" href="/admin/pos">New counter sale</a>
+            </div>
+        </div>
+
+        @if (_message is not null)
+        {
+            <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+        }
+    </div>
+
+    <div class="barcode-layout">
+        <div class="panel barcode-chooser no-print">
+            <div class="panel-head">
+                <h3>Choose product &amp; sizes</h3>
+                <span class="badge">@(_selected is null ? "No product selected" : $"{_variants.Count} variant(s)")</span>
+            </div>
+            <div class="panel-body">
+                <div class="field bc-picker">
+                    <label for="bc-product">Product</label>
+                    <select id="bc-product" class="select" @bind="_selectedProductId" @bind:after="OnProductChanged">
+                        <option value="0">— Select a product —</option>
+                        @foreach (var p in _all)
+                        {
+                            <option value="@p.Id">@p.Name@(p.IsActive ? "" : " (hidden)") · @p.Variants.Count variant(s)</option>
+                        }
+                    </select>
+                </div>
+
+                @if (_selected is null)
+                {
+                    <div class="bc-empty-note">
+                        <div class="e-ico">▤</div>
+                        <b>Pick a product</b>
+                        <p class="small muted">Select a product above and its sizes &amp; colours will be listed here, so you can set the number of stickers for each one.</p>
+                    </div>
+                }
+                else if (_variants.Count == 0)
+                {
+                    <div class="bc-empty-note">
+                        <div class="e-ico">▤</div>
+                        <b>No variants yet</b>
+                        <p class="small muted">This product has no sizes or colours. Add variants in the product editor first.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="bc-selected">
+                        <img src="@_selected.ImageUrl" alt="" />
+                        <div class="bc-selected-info">
+                            <b>@_selected.Name</b>
+                            <span>@(string.IsNullOrWhiteSpace(_selected.Brand) ? "—" : _selected.Brand)@(_selected.IsActive ? "" : " · Hidden") · @_variants.Count variant(s) · @_labels.Count label(s) queued</span>
+                        </div>
+                    </div>
+
+                    <div class="bc-bulk">
+                        <span class="bc-bulk-label">Copies for every variant</span>
+                        <input class="bc-bulk-input" type="number" min="0" max="@MaxCopiesPerVariant" @bind="_bulkCopies" aria-label="Copies for every variant" />
+                        <button type="button" class="btn btn-outline btn-sm" @onclick="ApplyBulk">Apply to all</button>
+                        <button type="button" class="btn btn-ghost btn-sm" @onclick="ClearAll">Clear all</button>
+                    </div>
+
+                    <div class="bc-vlist">
+                        @foreach (var v in _variants)
+                        {
+                            var copies = CopiesOf(v.Id);
+                            <div class="bc-vrow @(copies > 0 ? "on" : "")">
+                                <div class="bc-vinfo">
+                                    <b>@VariantOptions(v)</b>
+                                    <span class="bc-sku" title="SKU: @v.Sku">@v.Sku</span>
+                                </div>
+                                <span class="bc-stock">৳@v.Price.ToString("N0") · @v.StockQuantity in stock</span>
+                                <label class="bc-copies @(copies > 0 ? "" : "off")">
+                                    <input type="number" min="0" max="@MaxCopiesPerVariant" value="@copies"
+                                           @key="(v.Id, copies)"
+                                           aria-label="Copies for @VariantOptions(v)"
+                                           @onchange="e => SetCopies(v.Id, e.Value)" />
+                                    <span>copies</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="barcode-side">
+            <div class="panel barcode-controls no-print">
+                <div class="panel-head">
+                    <h3>Print setup</h3>
+                    <span class="badge">@_labels.Count label(s)</span>
+                </div>
+                <div class="panel-body">
+                    <div class="field-row">
+                        <div class="field" style="margin-bottom:0">
+                            <label>Label size</label>
+                            <select class="select" @bind="_sizeKey" @bind:after="Rebuild">
+                                @foreach (var s in Sizes)
+                                {
+                                    <option value="@s.Key">@s.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field" style="margin-bottom:0;justify-content:flex-end">
+                            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding-bottom:11px">
+                                <input type="checkbox" @bind="_showPrice" @bind:after="Rebuild" />
+                                Show price on label
+                            </label>
+                        </div>
+                    </div>
+                    <p class="small muted" style="margin:10px 0 12px">
+                        In the print dialog set <b>Paper size</b> to this exact label size (don’t leave it on A4/Letter or a bigger roll — that adds white space left &amp; right), margins to <b>None</b> and scale to <b>100%</b> — one label per page.
+                    </p>
+                    <button type="button" class="btn btn-block" @onclick="PrintAsync" disabled="@(_busy || _labels.Count == 0)">
+                        @(_busy ? "Preparing…" : $"Print {_labels.Count} label(s)")
+                    </button>
+                </div>
+            </div>
+
+            @if (_labels.Count == 0)
+            {
+                <div class="barcode-empty panel no-print">
+                    <div class="e-ico">▥</div>
+                    <b>No labels yet</b>
+                    <p class="small muted">Select a product and set copies for at least one size/colour. Each label carries a Code 39 barcode with the product, size, colour and price.</p>
+                </div>
+            }
+
+            <div class="barcode-sheet">
+                @foreach (var l in _labels)
+                {
+                    <div class="label-card" title="@l.Code">
+                        <div class="label-top">
+                            <span class="label-brand">@BrandName</span>
+                        </div>
+                        @if (_showPrice)
+                        {
+                            <div class="label-price-main">৳@l.Price.ToString("N0")</div>
+                        }
+                        <div class="label-meta">
+                            @if (l.Size.Length > 0)
+                            {
+                                <span>Size: <b>@l.Size</b></span>
+                            }
+                            @if (l.Color.Length > 0)
+                            {
+                                <span>Color: <b>@l.Color</b></span>
+                            }
+                        </div>
+                        <div class="label-barcode">
+                            <svg viewBox="0 0 @Num(l.TotalWidth) 40" preserveAspectRatio="none" role="img" aria-label="Barcode @l.Code"
+                                 style="width:@(Num(l.MaxWidthMm))mm">
+                                @foreach (var bar in l.Bars)
+                                {
+                                    <rect x="@Num(bar.X)" y="0" width="@Num(bar.Width)" height="40" fill="#000000" />
+                                }
+                            </svg>
+                        </div>
+                        <div class="label-code">@l.Code</div>
+                        <div class="label-name">@l.ProductName</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private const int MaxCopiesPerVariant = 50;
+    private const int MaxTotalLabels = 500;
+
+    private sealed record LabelSize(string Key, string Label, double WidthMm, double HeightMm);
+    private static readonly LabelSize[] Sizes =
+    {
+        new("2.5x1.5", "2.5 × 1.5 in  (63.5 × 38 mm)", 63.5, 38),
+        new("2.5x2", "2.5 × 2 in  (63.5 × 51 mm)", 63.5, 51),
+        new("3x1.5", "3 × 1.5 in  (76 × 38 mm)", 76.2, 38),
+        new("3x2", "3 × 2 in  (76 × 51 mm)", 76.2, 51),
+        new("3.5x1.5", "3.5 × 1.5 in  (88.9 × 38 mm)", 88.9, 38),
+        new("3.5x2", "3.5 × 2 in  (88.9 × 51 mm)", 88.9, 51),
+    };
+
+    private sealed record LabelView(
+        string ProductName, string Size, string Color, decimal Price,
+        string Code, IReadOnlyList<Code39Barcode.Bar> Bars, float TotalWidth, double MaxWidthMm);
+
+    [SupplyParameterFromQuery(Name = "product")]
+    public int? ProductId { get; set; }
+
+    private List<Product> _all = new();
+    private Product? _selected;
+    private List<ProductVariant> _variants = new();
+    private readonly Dictionary<int, int> _copies = new();
+    private List<LabelView> _labels = new();
+    private ShowroomProfile _showroom = new();
+    private int _selectedProductId;
+    private int _bulkCopies = 1;
+    private string _sizeKey = "2.5x1.5";
+    private bool _showPrice = true;
+    private string? _message;
+    private bool _error;
+    private bool _busy;
+
+    private LabelSize _size => Sizes.FirstOrDefault(s => s.Key == _sizeKey) ?? Sizes[0];
+    private string BrandName => string.IsNullOrWhiteSpace(_showroom.BrandName) ? ShowroomProfile.DefaultBrandName : _showroom.BrandName.Trim();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = await Products.GetAllAsync();
+        _showroom = await ShowroomProfiles.GetAsync();
+
+        if (ProductId is > 0 && _all.Any(p => p.Id == ProductId.Value))
+        {
+            _selectedProductId = ProductId.Value;
+            SelectProduct();
+        }
+        Rebuild();
+    }
+
+    private static IEnumerable<ProductVariant> OrderedVariants(Product p) =>
+        p.Variants.OrderBy(v => v.Color).ThenBy(v => v.Size).ThenBy(v => v.Id);
+
+    private static string VariantOptions(ProductVariant v) =>
+        string.Join(" / ", new[] { v.Size, v.Color }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private int CopiesOf(int variantId) => _copies.TryGetValue(variantId, out var copies) ? copies : 0;
+
+    private void OnProductChanged()
+    {
+        SelectProduct();
+        _message = null;
+        Rebuild();
+    }
+
+    /// <summary>Loads the chosen product's variants and starts every variant at 1 copy.</summary>
+    private void SelectProduct()
+    {
+        _selected = _all.FirstOrDefault(p => p.Id == _selectedProductId);
+        _variants = _selected is null ? new List<ProductVariant>() : OrderedVariants(_selected).ToList();
+        _copies.Clear();
+        _bulkCopies = 1;
+        foreach (var v in _variants)
+        {
+            if (_copies.Count >= MaxTotalLabels) break;
+            _copies[v.Id] = 1;
+        }
+    }
+
+    private void Rebuild()
+    {
+        var list = new List<LabelView>();
+        if (_selected is not null)
+        {
+            foreach (var v in _variants)
+            {
+                var copies = CopiesOf(v.Id);
+                if (copies <= 0) continue;
+                var code = VariantBarcode.Compact(v.Id);
+                var bars = Code39Barcode.Build(code, out var width);
+                // Stretch the bars across nearly the full label width (7 mm left for the
+                // side padding) but cap the narrow module at 0.7 mm so short codes do not
+                // stretch into oversized bars and long codes still fit.
+                var maxWidth = Math.Min(_size.WidthMm - 7, width * 0.7);
+                var label = new LabelView(
+                    _selected.Name, (v.Size ?? "").Trim(), (v.Color ?? "").Trim(), v.Price,
+                    code, bars, width, maxWidth);
+                for (var i = 0; i < copies; i++) list.Add(label);
+            }
+        }
+        _labels = list;
+    }
+
+    private void Notify(bool error, string? message)
+    {
+        _error = error;
+        _message = message;
+    }
+
+    private void SetCopies(int variantId, object? value)
+    {
+        var variant = _variants.FirstOrDefault(v => v.Id == variantId);
+        if (variant is null) return;
+        var text = Convert.ToString(value, CultureInfo.InvariantCulture);
+        if (!int.TryParse(text, out var copies)) copies = CopiesOf(variantId);
+        copies = Math.Clamp(copies, 0, MaxCopiesPerVariant);
+
+        var withoutThis = _copies.Values.Sum() - CopiesOf(variantId);
+        if (withoutThis + copies > MaxTotalLabels)
+        {
+            copies = Math.Max(0, MaxTotalLabels - withoutThis);
+            Notify(true, $"{VariantOptions(variant)} was capped at {copies} copies — a print job can hold up to {MaxTotalLabels} labels.");
+        }
+        else
+        {
+            _message = null;
+        }
+
+        if (copies <= 0) _copies.Remove(variantId);
+        else _copies[variantId] = copies;
+        Rebuild();
+    }
+
+    /// <summary>Gives every variant of the selected product the same number of copies.</summary>
+    private void ApplyBulk()
+    {
+        if (_variants.Count == 0)
+        {
+            Notify(true, "Select a product first.");
+            return;
+        }
+        var perVariantLimit = Math.Min(MaxCopiesPerVariant, Math.Max(1, MaxTotalLabels / _variants.Count));
+        var wanted = _bulkCopies;
+        var copies = Math.Clamp(wanted, 0, perVariantLimit);
+        _bulkCopies = copies;
+
+        _copies.Clear();
+        if (copies > 0)
+        {
+            foreach (var v in _variants) _copies[v.Id] = copies;
+        }
+        Rebuild();
+
+        if (wanted > perVariantLimit)
+            Notify(true, $"Up to {perVariantLimit} copies per variant — {_variants.Count} variant(s) × {perVariantLimit} = {_variants.Count * perVariantLimit} labels (print job limit {MaxTotalLabels}).");
+        else if (copies == 0)
+            Notify(false, "Cleared all copies for this product.");
+        else
+            Notify(false, $"Set {copies} cop{(copies == 1 ? "y" : "ies")} for every variant — {_labels.Count} label(s) queued.");
+    }
+
+    private void ClearAll()
+    {
+        _copies.Clear();
+        _message = null;
+        Rebuild();
+    }
+
+    private async Task PrintAsync()
+    {
+        if (_labels.Count == 0)
+        {
+            Notify(true, "Set copies for at least one size/colour option to print.");
+            return;
+        }
+        if (_labels.Count > MaxTotalLabels)
+        {
+            Notify(true, $"A print job can hold up to {MaxTotalLabels} labels.");
+            return;
+        }
+        _busy = true;
+        _message = null;
+        StateHasChanged();
+        try
+        {
+            await JS.InvokeVoidAsync("clothiquePrint");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Num(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215151258_AddNotifications";
+    public override string LastMigrationId => "20261229073437_AddEditableSiteContent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1171,6 +1171,129 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("SearchLogs");
             });
 
+        modelBuilder.Entity("ClothShowroom.Domain.Entities.ShowroomProfile", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("nvarchar(400)");
+
+                b.Property<string>("BrandMark")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("nvarchar(2)");
+
+                b.Property<string>("BrandName")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("nvarchar(60)");
+
+                b.Property<string>("BrandTagline")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.Property<string>("CategoryDescription")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<string>("CategoryEyebrow")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("CategoryHeading")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("FeaturedDescription")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<string>("FeaturedEyebrow")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("FeaturedHeading")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("FooterBlurb")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("nvarchar(400)");
+
+                b.Property<string>("InvoiceReturnNote")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<string>("InvoiceThanks")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("Phone")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.Property<string>("ShowroomDescription")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<string>("ShowroomEyebrow")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("ShowroomHeading")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<int?>("ShowroomImageId")
+                    .HasColumnType("int");
+
+                b.Property<string>("ShowroomImageUrl")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("UpdatedBy")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("VisitUsTitle")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ShowroomImageId");
+
+                b.ToTable("ShowroomProfiles");
+            });
+
         modelBuilder.Entity("ClothShowroom.Domain.Entities.StockMovement", b =>
             {
                 var id = b.Property<int>("Id")
@@ -1614,6 +1737,16 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ProductVariant");
 
                 b.Navigation("Purchase");
+            });
+
+        modelBuilder.Entity("ClothShowroom.Domain.Entities.ShowroomProfile", b =>
+            {
+                b.HasOne("ClothShowroom.Domain.Entities.StoredImage", "ShowroomImage")
+                    .WithMany()
+                    .HasForeignKey("ShowroomImageId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("ShowroomImage");
             });
 
         modelBuilder.Entity("ClothShowroom.Domain.Entities.SupplierPayment", b =>

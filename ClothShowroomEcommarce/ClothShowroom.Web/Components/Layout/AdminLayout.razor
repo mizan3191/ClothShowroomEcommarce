@@ -4,15 +4,16 @@
 @inject NavigationManager Nav
 @inject ChatService ChatSvc
 @inject ClothShowroom.DataAccess.Managers.INotificationManager Notifications
+@inject IServiceScopeFactory ScopeFactory
 @implements IDisposable
 
 <div class="admin-shell">
     <aside class="admin-sidebar">
         <a class="admin-brand" href="/admin">
-            <span class="brand-mark">C</span>
+            <span class="brand-mark">@BrandMark</span>
             <span>
-                <span class="brand-name">CLOTHIQUE</span>
-                <span class="brand-sub">Staff Workspace</span>
+                <span class="brand-name">@BrandName</span>
+                <span class="brand-sub">@BrandTagline</span>
             </span>
         </a>
 
@@ -40,7 +41,7 @@
                 }
             }
 
-            @if (Can(StaffPages.Chat) || Can(StaffPages.Insights) || Can(StaffPages.AiAnalysis))
+            @if (Can(StaffPages.Chat) || Can(StaffPages.Insights) || Can(StaffPages.AiAnalysis) || Can(StaffPages.ShowroomInfo))
             {
                 <span class="nav-label">Engage</span>
                 @if (Can(StaffPages.Chat))
@@ -61,14 +62,22 @@
                 {
                     <NavLink href="/admin/ai-analysis"><span class="n-ico">✦</span> AI Analysis</NavLink>
                 }
+                @if (Can(StaffPages.ShowroomInfo))
+                {
+                    <NavLink href="/admin/showroom-info"><span class="n-ico">✎</span> Showroom Info</NavLink>
+                }
             }
 
-            @if (Can(StaffPages.Products) || Can(StaffPages.ProductStock) || Can(StaffPages.Categories))
+            @if (Can(StaffPages.Products) || Can(StaffPages.BarcodeLabels) || Can(StaffPages.ProductStock) || Can(StaffPages.Categories))
             {
                 <span class="nav-label">Catalog</span>
                 @if (Can(StaffPages.Products))
                 {
                     <NavLink href="/admin/products"><span class="n-ico">▤</span> Products</NavLink>
+                }
+                @if (Can(StaffPages.BarcodeLabels))
+                {
+                    <NavLink href="/admin/barcode-labels"><span class="n-ico">▥</span> Barcode Labels</NavLink>
                 }
                 @if (Can(StaffPages.ProductStock) || Can(StaffPages.Products))
                 {
@@ -215,6 +224,13 @@
     private bool _notifOpen;
     private bool _denied;
     private List<ClothShowroom.DataAccess.Managers.NotificationItem> _notifications = new();
+    private ShowroomProfile _showroom = new();
+
+    private string BrandMark => Or(_showroom.BrandMark, ShowroomProfile.DefaultBrandMark);
+    private string BrandName => Or(_showroom.BrandName, ShowroomProfile.DefaultBrandName);
+    private string BrandTagline => Or(_showroom.BrandTagline, ShowroomProfile.DefaultBrandTagline);
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
     private string DisplayName =>
         _user?.FindFirst(ClaimTypes.GivenName)?.Value ?? _user?.Identity?.Name ?? "Staff";
@@ -241,6 +257,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        using (var scope = ScopeFactory.CreateScope())
+        {
+            var showroom = scope.ServiceProvider.GetRequiredService<IShowroomProfileManager>();
+            _showroom = await showroom.GetAsync();
+        }
         var state = await AuthStateProvider.GetAuthenticationStateAsync();
         _user = state.User;
 

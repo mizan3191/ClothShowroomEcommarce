@@ -21,6 +21,20 @@ public static class DatabaseSeeder
         await SeedSuppliersAsync(db);
         if (!await db.Orders.AnyAsync()) await SeedOrdersAsync(db);
         await SeedChatAsync(db);
+        await SeedShowroomProfileAsync(db);
+    }
+
+    private static async Task SeedShowroomProfileAsync(AppDbContext db)
+    {
+        if (await db.ShowroomProfiles.AnyAsync()) return;
+
+        db.ShowroomProfiles.Add(new ShowroomProfile
+        {
+            Id = ShowroomProfile.SingletonId,
+            UpdatedAt = DateTime.UtcNow,
+            UpdatedBy = "seed"
+        });
+        await db.SaveChangesAsync();
     }
 
     private static async Task SeedUsersAsync(AppDbContext db, IPasswordHasher<AppUser> passwordHasher)

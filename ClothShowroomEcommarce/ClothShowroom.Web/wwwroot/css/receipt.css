@@ -1,0 +1,393 @@
+/* ============================================================
+   Clothique — 80 mm thermal sales invoice (3.5 in)
+   Loaded only by the /invoice/{id} page, so its @page size never
+   leaks into the other print rules in app.css.
+   ============================================================ */
+
+.rcpt-page {
+    --rcpt-ink: #1c1a16;
+    --rcpt-muted: #756f63;
+    --rcpt-line: #e4dccd;
+    --rcpt-green: #1e3a32;
+    --rcpt-green-2: #2f5a4c;
+    --rcpt-gold: #b08442;
+    --rcpt-rose: #8e2f45;
+
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 26px 16px 64px;
+    font-family: 'Manrope', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--rcpt-ink);
+    background:
+        radial-gradient(900px 420px at 50% -8%, rgba(47, 90, 76, .16), transparent 70%),
+        linear-gradient(180deg, #f4f1e9, #e9e4d9);
+}
+
+/* ── Toolbar (screen only) ─────────────────────────────────── */
+.rcpt-toolbar {
+    position: sticky;
+    top: 14px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 16px;
+    background: rgba(255, 253, 249, .86);
+    border: 1px solid rgba(228, 220, 205, .95);
+    box-shadow: 0 18px 40px -16px rgba(28, 26, 22, .28);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+.rcpt-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform .12s ease, background .12s ease, box-shadow .12s ease, color .12s ease;
+}
+.rcpt-btn:hover { transform: translateY(-1px); }
+.rcpt-btn--primary {
+    background: linear-gradient(135deg, var(--rcpt-green), var(--rcpt-green-2));
+    color: #fff;
+    box-shadow: 0 10px 20px -8px rgba(30, 58, 50, .6);
+}
+.rcpt-btn--primary:hover { color: #fff; box-shadow: 0 14px 24px -8px rgba(30, 58, 50, .7); }
+.rcpt-btn--ghost { background: #fff; border-color: #e4dccd; color: #38342c; }
+.rcpt-btn--ghost:hover { background: #faf6ee; color: var(--rcpt-green); }
+.rcpt-toolbar__hint {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #756f63;
+    padding: 0 4px;
+    white-space: nowrap;
+}
+.rcpt-toolbar__msg {
+    flex-basis: 100%;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #be123c;
+}
+
+/* ── Paper ─────────────────────────────────────────────────── */
+.rcpt-paper {
+    position: relative;
+    width: 80mm;
+    padding: 6mm 5mm 5.5mm;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow:
+        0 30px 60px -18px rgba(28, 26, 22, .32),
+        0 8px 18px -8px rgba(28, 26, 22, .18);
+    font-size: 10px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+}
+.rcpt-paper::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--rcpt-green), var(--rcpt-green-2) 55%, var(--rcpt-gold));
+}
+
+.rcpt-missing {
+    width: 80mm;
+    padding: 18px 14px;
+    background: #fff;
+    border-radius: 10px;
+    text-align: center;
+    box-shadow: 0 12px 30px -14px rgba(28, 26, 22, .25);
+}
+.rcpt-missing h3 {
+    margin-bottom: 6px;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 22px;
+}
+.rcpt-missing p { color: var(--rcpt-muted); font-size: 12px; }
+
+/* ── Brand header ──────────────────────────────────────────── */
+.rcpt-brand { text-align: center; padding-top: 2mm; }
+.rcpt-logo {
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 8px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--rcpt-green), var(--rcpt-green-2));
+    color: #fff;
+    font-weight: 800;
+    font-size: 18px;
+    line-height: 1;
+    box-shadow: 0 8px 18px -6px rgba(30, 58, 50, .55);
+}
+.rcpt-name {
+    margin: 0;
+    font-family: 'Manrope', 'Segoe UI', sans-serif;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: .24em;
+    text-indent: .24em; /* optical centering under tracking */
+    text-transform: uppercase;
+    color: var(--rcpt-ink);
+    line-height: 1.1;
+}
+.rcpt-tag {
+    margin-top: 3px;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .26em;
+    text-transform: uppercase;
+    color: var(--rcpt-gold);
+}
+.rcpt-addr { margin-top: 2px; font-size: 9px; color: var(--rcpt-muted); overflow-wrap: anywhere; }
+
+/* ── Rules ─────────────────────────────────────────────────── */
+.rcpt-rule { height: 0; border-top: 1px dashed #d3c8b4; margin: 10px 0; }
+
+/* ── 45° status watermark (behind content, on screen & print) ─
+   Lives inside .rcpt-grand so it is anchored 11 mm above the TOTAL
+   row centre — short counter receipts and long online receipts get
+   the same visual placement. */
+.rcpt-watermark {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) translateY(-11mm);
+    z-index: 0;
+    display: grid;
+    place-items: center;
+    overflow: visible;
+    pointer-events: none;
+    user-select: none;
+}
+.rcpt-watermark span {
+    display: block;
+    transform: rotate(-45deg);
+    font-family: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: .12em;
+    text-indent: .12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.rcpt-watermark--paid span { color: rgba(4, 120, 87, .15); }
+.rcpt-watermark--due span,
+.rcpt-watermark--unpaid span { color: rgba(190, 18, 60, .13); }
+.rcpt-watermark--cancelled span { color: rgba(28, 26, 22, .12); }
+
+/* Keep every receipt block above the watermark; the paper clips its overflow. */
+.rcpt-paper > :not(.rcpt-grand) { position: relative; z-index: 1; }
+
+/* ── Headline: invoice number + date ───────────────────────── */
+.rcpt-headline { text-align: center; margin-bottom: 10px; }
+.rcpt-orderno {
+    font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: .03em;
+    color: var(--rcpt-ink);
+    line-height: 1.15;
+}
+.rcpt-date { margin-top: 2px; font-size: 9px; color: var(--rcpt-muted); letter-spacing: .02em; }
+
+/* ── Meta ──────────────────────────────────────────────────── */
+.rcpt-meta {
+    margin: 0 0 10px;
+    padding: 7px 9px;
+    background: #faf8f2;
+    border: 1px solid #efe9dc;
+    border-radius: 8px;
+    display: grid;
+    gap: 3px;
+}
+.rcpt-meta__row { display: flex; justify-content: space-between; gap: 10px; font-size: 9.5px; }
+.rcpt-meta__row dt { flex: 0 0 auto; color: var(--rcpt-muted); font-weight: 500; }
+.rcpt-meta__row dd { margin: 0; min-width: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+
+/* ── Items ─────────────────────────────────────────────────── */
+.rcpt-items__head {
+    display: flex;
+    justify-content: space-between;
+    padding-bottom: 4px;
+    margin-bottom: 2px;
+    border-bottom: 1.5px solid var(--rcpt-ink);
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+}
+.rcpt-item { padding: 6px 0; border-bottom: 1px dotted #ded6c8; }
+.rcpt-item:last-child { border-bottom: 0; padding-bottom: 2px; }
+.rcpt-item__main { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rcpt-item__name { min-width: 0; font-size: 10.5px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.rcpt-item__amount { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+.rcpt-item__sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 4px;
+    margin-top: 1px;
+    font-size: 8.5px;
+    color: var(--rcpt-muted);
+    overflow-wrap: anywhere;
+}
+
+/* ── Totals ────────────────────────────────────────────────── */
+.rcpt-totals { display: grid; gap: 3px; margin-top: 8px; }
+.rcpt-totals__row { display: flex; justify-content: space-between; gap: 10px; font-size: 9.5px; color: #38342c; }
+.rcpt-totals__row span:first-child { color: var(--rcpt-muted); }
+.rcpt-totals__row span:last-child { font-weight: 600; color: var(--rcpt-ink); white-space: nowrap; }
+.rcpt-totals__row--save span:last-child { color: #047857; }
+.rcpt-totals__row--due span { color: #be123c !important; font-weight: 800 !important; }
+
+/* Total is plain bold text — deliberately no pill, fill or shadow. */
+.rcpt-grand {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin: 9px 0 7px;
+    padding: 0;
+    color: var(--rcpt-ink);
+}
+.rcpt-grand__label,
+.rcpt-grand__value { position: relative; z-index: 1; }
+.rcpt-grand__label {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+}
+.rcpt-grand__value {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+}
+
+/* ── Payments ──────────────────────────────────────────────── */
+.rcpt-payments {
+    margin-top: 9px;
+    padding-top: 8px;
+    border-top: 1px dashed #d3c8b4;
+    display: grid;
+    gap: 4px;
+}
+.rcpt-payments__row { display: flex; align-items: baseline; gap: 6px; font-size: 8.5px; color: var(--rcpt-muted); }
+.rcpt-payments__method { flex: 0 0 auto; font-weight: 700; color: #38342c; }
+.rcpt-payments__meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcpt-payments__amt { flex: 0 0 auto; font-weight: 700; color: var(--rcpt-ink); white-space: nowrap; }
+
+/* ── Fulfilment boxes ──────────────────────────────────────── */
+.rcpt-box {
+    margin-top: 9px;
+    padding: 7px 9px;
+    border: 1px solid #e4dccd;
+    border-radius: 8px;
+    font-size: 9px;
+}
+.rcpt-box__title {
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--rcpt-muted);
+    margin-bottom: 3px;
+}
+.rcpt-box__line { line-height: 1.45; color: #38342c; overflow-wrap: anywhere; }
+.rcpt-box__muted { color: var(--rcpt-muted); }
+
+/* ── Barcode ───────────────────────────────────────────────── */
+.rcpt-barcode { margin-top: 12px; text-align: center; }
+.rcpt-barcode__svg { display: block; width: 100%; height: 11mm; }
+.rcpt-barcode__text {
+    margin-top: 3px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-indent: .18em;
+    color: #38342c;
+}
+
+/* ── Footer ────────────────────────────────────────────────── */
+.rcpt-footer { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #d3c8b4; text-align: center; }
+.rcpt-thanks { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 14px; font-weight: 700; color: var(--rcpt-ink); }
+.rcpt-footnote { margin: 4px 0 0; font-size: 8.5px; line-height: 1.5; color: var(--rcpt-muted); }
+.rcpt-credit {
+    margin-top: 7px;
+    font-size: 7.5px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: #9a9385;
+}
+
+/* ── Print: 80 mm roll, ink-safe (thermal printers are 1-bit) ─ */
+@media print {
+    /* Fallback height — receipt.js replaces this with the exact invoice height. */
+    @page { size: 80mm 200mm; margin: 0; }
+
+    html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+    body, .rcpt-page, .rcpt-paper { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+    .rcpt-toolbar, .no-print, #blazor-error-ui { display: none !important; }
+
+    .rcpt-page {
+        display: block;
+        min-height: 0;
+        padding: 0;
+        margin: 0;
+        background: #fff !important;
+    }
+    .rcpt-paper {
+        width: 80mm;
+        margin: 0;
+        padding: 4mm 4.5mm 5mm;
+        border-radius: 0;
+        box-shadow: none;
+        overflow: visible;
+    }
+    .rcpt-paper::before { height: 1.5mm; background: #000 !important; }
+
+    /* Every accent collapses to solid ink so nothing turns into a grey smear. */
+    .rcpt-logo { background: #fff !important; color: #000 !important; border: 1.5px solid #000; box-shadow: none; }
+    .rcpt-tag { color: #000 !important; }
+    /* 1-bit thermal: light grey dithers into a subtle diagonal watermark. */
+    .rcpt-watermark span { color: #c8c8c8 !important; }
+    .rcpt-meta { background: #fff !important; border-color: #000 !important; }
+    .rcpt-meta__row dt, .rcpt-date, .rcpt-item__sub, .rcpt-box__muted,
+    .rcpt-payments__row, .rcpt-footnote, .rcpt-box__line { color: #000 !important; }
+    .rcpt-totals__row, .rcpt-totals__row span:first-child, .rcpt-totals__row span:last-child,
+    .rcpt-grand, .rcpt-grand__label, .rcpt-grand__value,
+    .rcpt-totals__row--save span:last-child, .rcpt-totals__row--due span,
+    .rcpt-payments__method, .rcpt-payments__amt, .rcpt-box__title { color: #000 !important; }
+    .rcpt-box { border-color: #000 !important; }
+    .rcpt-barcode__svg rect { fill: #000; }
+    .rcpt-barcode__text, .rcpt-credit { color: #000 !important; }
+
+    .rcpt-item, .rcpt-totals__row, .rcpt-grand, .rcpt-barcode, .rcpt-footer {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}

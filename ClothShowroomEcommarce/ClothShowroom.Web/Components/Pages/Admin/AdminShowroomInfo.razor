@@ -1,0 +1,363 @@
+@page "/admin/showroom-info"
+@layout AdminLayout
+@attribute [Authorize(Policy = "PageAccess")]
+@using System.Security.Claims
+@using ClothShowroom.DataAccess.Managers
+@inject IShowroomProfileManager Showroom
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Showroom Info — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Engage</span>
+        <h1 style="font-size:2.3rem">Showroom Info</h1>
+        <p class="muted">Edit the brand logo text, home page section texts, invoice footer texts and the footer's "Visit Us" block, including the showroom image.</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/" target="_blank" rel="noopener">View storefront ↗</a>
+</div>
+
+@if (_message is not null)
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+@if (_loading || _profile is null)
+{
+    <div class="panel">
+        <div class="panel-body"><p class="muted" style="margin:0">Loading showroom info…</p></div>
+    </div>
+}
+else
+{
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h3>Brand / Logo</h3>
+            <span class="badge">Header, footer &amp; invoice</span>
+        </div>
+        <div class="panel-body">
+            <div class="form-grid-2">
+                <div class="field">
+                    <label>Logo mark *</label>
+                    <input class="input" maxlength="2" @bind="_profile.BrandMark" placeholder="C" />
+                    <div class="small muted">1–2 characters shown inside the round logo badge.</div>
+                </div>
+                <div class="field">
+                    <label>Brand name *</label>
+                    <input class="input" maxlength="60" @bind="_profile.BrandName" placeholder="CLOTHIQUE" />
+                </div>
+            </div>
+            <div class="field">
+                <label>Tagline</label>
+                <input class="input" maxlength="80" @bind="_profile.BrandTagline" placeholder="Cloth Showroom" />
+                <div class="small muted">Shown below the brand name in the header, footer, login pages and invoice.</div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label>Live preview</label>
+                <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px dashed var(--line-strong);border-radius:14px;background:#fbf9f4">
+                    <span class="brand-mark">@BrandPreviewMark</span>
+                    <span style="display:flex;flex-direction:column;gap:3px;min-width:0">
+                        <span class="brand-name" style="overflow-wrap:anywhere">@BrandPreviewName</span>
+                        <span class="brand-sub">@BrandPreviewTagline</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h3>Home page — Shop by category</h3>
+            <span class="badge">Category section heading</span>
+        </div>
+        <div class="panel-body">
+            <div class="form-grid-2">
+                <div class="field">
+                    <label>Small label (eyebrow)</label>
+                    <input class="input" maxlength="120" @bind="_profile.CategoryEyebrow" placeholder="Shop by category" />
+                </div>
+                <div class="field">
+                    <label>Heading *</label>
+                    <input class="input" maxlength="200" @bind="_profile.CategoryHeading" placeholder="Collections for every wardrobe" />
+                </div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label>Description</label>
+                <textarea class="textarea" style="min-height:78px" maxlength="1000" @bind="_profile.CategoryDescription" placeholder="From festive panjabi to everyday kurti, find the pieces that fit your story."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h3>Home page — Featured edit</h3>
+            <span class="badge">Featured products section heading</span>
+        </div>
+        <div class="panel-body">
+            <div class="form-grid-2">
+                <div class="field">
+                    <label>Small label (eyebrow)</label>
+                    <input class="input" maxlength="120" @bind="_profile.FeaturedEyebrow" placeholder="Featured edit" />
+                </div>
+                <div class="field">
+                    <label>Heading *</label>
+                    <input class="input" maxlength="200" @bind="_profile.FeaturedHeading" placeholder="This week's most loved" />
+                </div>
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label>Description</label>
+                <textarea class="textarea" style="min-height:78px" maxlength="1000" @bind="_profile.FeaturedDescription" placeholder="Signature pieces chosen by our showroom stylists."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h3>Home page — Showroom section</h3>
+            <span class="badge">"Visit the showroom" block</span>
+        </div>
+        <div class="panel-body">
+            <div class="form-grid-2">
+                <div class="field">
+                    <label>Small label (eyebrow)</label>
+                    <input class="input" @bind="_profile.ShowroomEyebrow" placeholder="Visit the showroom" />
+                </div>
+                <div class="field">
+                    <label>Heading *</label>
+                    <input class="input" @bind="_profile.ShowroomHeading" placeholder="Feel the fabric before you decide." />
+                </div>
+            </div>
+            <div class="field">
+                <label>Description</label>
+                <textarea class="textarea" style="min-height:78px" @bind="_profile.ShowroomDescription" placeholder="Tell customers what the showroom offers."></textarea>
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label>Showroom image</label>
+                <div class="cat-upload-row">
+                    <div class="cat-upload-preview" style="width:150px;height:96px">
+                        <img src="@PreviewImageUrl" alt="Showroom image preview" />
+                    </div>
+                    <div style="flex:1;min-width:0">
+                        <div class="upload-box" style="padding:13px">
+                            <InputFile OnChange="OnImageSelected" accept=".jpg,.jpeg,.png,.webp,.gif,.svg,image/*" />
+                            <div class="upload-box-title">Upload image to database</div>
+                            <div class="upload-box-sub">JPG, PNG, WebP, GIF or SVG · max 5 MB</div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_profile.ShowroomImageUrl))
+                        {
+                            <button type="button" class="link-danger" style="margin-top:6px" @onclick="RemoveImage">Remove image</button>
+                        }
+                    </div>
+                </div>
+                @if (_uploadError is not null)
+                {
+                    <div class="form-error" style="margin-top:8px">@_uploadError</div>
+                }
+                <div style="margin-top:10px">
+                    <label class="small muted" style="display:block;margin-bottom:4px">Or image URL / path</label>
+                    <input class="input" @bind="_profile.ShowroomImageUrl" placeholder="/images/cotton-panjabi.svg" />
+                    <div class="small muted" style="margin-top:4px">Leave empty to use the default showroom image.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h3>Invoice footer</h3>
+            <span class="badge">80 mm thermal receipt &amp; PDF</span>
+        </div>
+        <div class="panel-body">
+            <div class="field">
+                <label>Thank-you line *</label>
+                <input class="input" maxlength="200" @bind="_profile.InvoiceThanks" placeholder="Thank you for shopping with Clothique" />
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label>Return / exchange note</label>
+                <input class="input" maxlength="300" @bind="_profile.InvoiceReturnNote" placeholder="Exchange within 7 days with receipt." />
+                <div class="small muted">Shown under the thank-you line at the bottom of the sales invoice and its PDF download.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <h3>Footer — Visit Us</h3>
+            <span class="badge">Site footer</span>
+        </div>
+        <div class="panel-body">
+            <div class="field">
+                <label>Footer blurb</label>
+                <textarea class="textarea" style="min-height:70px" @bind="_profile.FooterBlurb" placeholder="Premium fabric, thoughtful tailoring and a showroom experience built around you."></textarea>
+                <div class="small muted">The short paragraph under the brand logo in the footer.</div>
+            </div>
+            <div class="form-grid-2">
+                <div class="field">
+                    <label>Heading</label>
+                    <input class="input" @bind="_profile.VisitUsTitle" placeholder="Visit Us" />
+                </div>
+                <div class="field">
+                    <label>Phone</label>
+                    <input class="input" @bind="_profile.Phone" placeholder="+880 1700 000000" />
+                </div>
+            </div>
+            <div class="form-grid-2">
+                <div class="field" style="margin-bottom:0">
+                    <label>Address</label>
+                    <textarea class="textarea" style="min-height:78px" @bind="_profile.Address" placeholder="123 Showroom Road, Dhaka, Bangladesh"></textarea>
+                    <div class="small muted">Each line is shown on its own line in the footer.</div>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                    <label>Email</label>
+                    <input class="input" type="email" @bind="_profile.Email" placeholder="hello@clothique.local" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px">
+        <button class="btn" disabled="@_saving" @onclick="Save">@(_saving ? "Saving…" : "Save changes")</button>
+        <button class="btn btn-outline" disabled="@_saving" @onclick="Reload">Reset</button>
+        @if (!string.IsNullOrWhiteSpace(UpdatedLabel))
+        {
+            <span class="small muted">@UpdatedLabel</span>
+        }
+    </div>
+}
+
+@code {
+    private const string DefaultImageUrl = "/images/cotton-panjabi.svg";
+
+    private ShowroomProfile? _profile;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _message;
+    private bool _error;
+    private ImageUploadRequest? _pendingImage;
+    private string? _pendingPreviewUrl;
+    private bool _removeImage;
+    private string? _uploadError;
+
+    private string PreviewImageUrl =>
+        _pendingPreviewUrl
+        ?? (!string.IsNullOrWhiteSpace(_profile?.ShowroomImageUrl) ? _profile!.ShowroomImageUrl : DefaultImageUrl);
+
+    private string BrandPreviewMark => Or(_profile?.BrandMark, ShowroomProfile.DefaultBrandMark);
+    private string BrandPreviewName => Or(_profile?.BrandName, ShowroomProfile.DefaultBrandName);
+    private string BrandPreviewTagline => Or(_profile?.BrandTagline, ShowroomProfile.DefaultBrandTagline);
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    private string UpdatedLabel
+    {
+        get
+        {
+            if (_profile?.UpdatedAt is null) return "";
+            var utc = DateTime.SpecifyKind(_profile.UpdatedAt.Value, DateTimeKind.Utc);
+            var by = string.IsNullOrWhiteSpace(_profile.UpdatedBy) ? "" : $" · {_profile.UpdatedBy}";
+            return $"Last updated {utc.ToLocalTime():dd MMM yyyy, hh:mm tt}{by}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _profile = await Showroom.GetAsync();
+        _pendingImage = null;
+        _pendingPreviewUrl = null;
+        _removeImage = false;
+        _uploadError = null;
+        _loading = false;
+    }
+
+    private async Task Reload()
+    {
+        _message = null;
+        await LoadAsync();
+    }
+
+    private async Task OnImageSelected(InputFileChangeEventArgs e)
+    {
+        _uploadError = null;
+        try
+        {
+            var file = e.File;
+            if (file.Size > ImageManager.MaxImageBytes)
+            {
+                _uploadError = "Image exceeds the 5 MB limit.";
+                return;
+            }
+
+            await using var stream = file.OpenReadStream(ImageManager.MaxImageBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            var (ok, mime, safeName, err) = ImageManager.Validate(file.Name, file.ContentType, bytes);
+            if (!ok)
+            {
+                _uploadError = err;
+                return;
+            }
+
+            _pendingImage = new ImageUploadRequest
+            {
+                FileName = safeName,
+                ContentType = mime,
+                Data = bytes
+            };
+            _pendingPreviewUrl = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            _removeImage = false;
+        }
+        catch (Exception ex)
+        {
+            _uploadError = $"Upload failed: {ex.Message}";
+        }
+    }
+
+    private void RemoveImage()
+    {
+        _pendingImage = null;
+        _pendingPreviewUrl = null;
+        _removeImage = true;
+        _uploadError = null;
+        if (_profile is not null) _profile.ShowroomImageUrl = "";
+    }
+
+    private async Task Save()
+    {
+        if (_profile is null || _saving) return;
+
+        _saving = true;
+        _message = null;
+        _uploadError = null;
+        try
+        {
+            var user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+            var who = user.FindFirst(ClaimTypes.Name)?.Value ?? user.Identity?.Name;
+            var (ok, err) = await Showroom.SaveAsync(_profile, _pendingImage, _removeImage, who);
+            if (ok)
+            {
+                await LoadAsync();
+                _error = false;
+                _message = "Saved. The brand, home page texts, invoice footer and footer details now show the new content.";
+            }
+            else
+            {
+                _error = true;
+                _message = err ?? "Could not save showroom info.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = true;
+            _message = $"Could not save: {ex.Message}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}
