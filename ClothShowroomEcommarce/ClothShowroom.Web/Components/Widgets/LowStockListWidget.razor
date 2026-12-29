@@ -1,0 +1,32 @@
+<div class="panel">
+    <div class="panel-head">
+        <h3>Low stock alerts</h3>
+        <span class="badge badge-partial">@Context.Summary.LowStockCount</span>
+    </div>
+    <div class="panel-body">
+        @if (Context.Summary.LowStock.Count == 0)
+        {
+            <p class="muted small">All variants are healthy.</p>
+        }
+        else
+        {
+            <div class="lowstock-grid">
+                @foreach (var s in Context.Summary.LowStock)
+                {
+                    <div class="lowstock-row">
+                        <div>
+                            <div class="l">@s.ProductName</div>
+                            <div class="s">@s.Options · @s.Sku</div>
+                        </div>
+                        <span class="badge @(s.StockQuantity <= 0 ? "badge-cancelled" : "badge-partial")">@s.StockQuantity left</span>
+                    </div>
+                }
+            </div>
+            <a class="btn btn-outline btn-sm" href="/admin/products" style="margin-top:14px">Manage stock</a>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

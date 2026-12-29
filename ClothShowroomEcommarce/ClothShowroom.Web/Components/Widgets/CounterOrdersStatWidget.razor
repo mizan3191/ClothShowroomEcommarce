@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-gold">
+    <div class="ws-top">
+        <span class="s-ico">⌗</span>
+        <span class="ws-tag">Counter</span>
+    </div>
+    <div class="s-label">Counter orders</div>
+    <div class="s-value">@Context.Summary.CounterOrders</div>
+    <div class="s-meta">Walk-in showroom sales</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

@@ -123,7 +123,7 @@
                 }
             }
 
-            @if (Can(StaffPages.AuditLog) || Can(StaffPages.ErrorLog))
+            @if (Can(StaffPages.AuditLog) || Can(StaffPages.ErrorLog) || _user?.IsInRole("Admin") == true)
             {
                 <span class="nav-label">System</span>
                 @if (Can(StaffPages.AuditLog))
@@ -133,6 +133,10 @@
                 @if (Can(StaffPages.ErrorLog))
                 {
                     <NavLink href="/admin/error-logs"><span class="n-ico">⚠</span> Error Logs</NavLink>
+                }
+                @if (_user?.IsInRole("Admin") == true)
+                {
+                    <NavLink href="/admin/widgets"><span class="n-ico">▦</span> Dashboard Widgets</NavLink>
                 }
             }
         </nav>

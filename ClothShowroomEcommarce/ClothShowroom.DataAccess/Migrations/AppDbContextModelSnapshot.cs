@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229073437_AddEditableSiteContent";
+    public override string LastMigrationId => "20261229142358_AddDashboardWidgets";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1573,6 +1573,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("VisitorSessions");
             });
 
+        modelBuilder.Entity("ClothShowroom.Domain.Widgets.Widget", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<int>("UserId")
+                    .HasColumnType("int");
+
+                b.Property<int>("WidgetComponentId")
+                    .HasColumnType("int");
+
+                b.Property<int>("WidgetOrder")
+                    .HasColumnType("int");
+
+                b.Property<int>("WidgetType")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId", "WidgetComponentId")
+                    .IsUnique();
+
+                b.HasIndex("UserId", "WidgetOrder");
+
+                b.ToTable("Widgets");
+            });
+
         modelBuilder.Entity("ClothShowroom.Domain.Entities.CartSnapshotItem", b =>
             {
                 b.HasOne("ClothShowroom.Domain.Entities.CartSnapshot", "Snapshot")
@@ -1754,6 +1784,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("ClothShowroom.Domain.Entities.Purchase", null)
                     .WithMany("Payments")
                     .HasForeignKey("PurchaseId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("ClothShowroom.Domain.Widgets.Widget", b =>
+            {
+                b.HasOne("ClothShowroom.Domain.Entities.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

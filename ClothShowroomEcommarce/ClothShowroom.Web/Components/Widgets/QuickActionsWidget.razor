@@ -1,0 +1,79 @@
+<div class="panel quick-actions-panel">
+    <div class="panel-head qa-head">
+        <div>
+            <span class="qa-eyebrow">Shortcuts</span>
+            <h3>Quick actions</h3>
+        </div>
+        <span class="qa-spark" aria-hidden="true">✦</span>
+    </div>
+    <div class="panel-body qa-body">
+        @if (_primary is not null)
+        {
+            <a class="qa-hero" href="@_primary.Href">
+                <span class="qa-hero-ico" aria-hidden="true">@_primary.Glyph</span>
+                <span class="qa-hero-copy">
+                    <span class="qa-hero-label">@_primary.Label</span>
+                    <span class="qa-hero-hint">@_primary.Hint</span>
+                </span>
+                <span class="qa-hero-arrow" aria-hidden="true">→</span>
+            </a>
+        }
+
+        @if (_actions.Count > 0)
+        {
+            <div class="qa-grid">
+                @foreach (var action in _actions)
+                {
+                    <a class="qa-tile qa-tone-@action.Tone" href="@action.Href">
+                        <span class="qa-ico" aria-hidden="true">@action.Glyph</span>
+                        <span class="qa-label">@action.Label</span>
+                        <span class="qa-arrow" aria-hidden="true">↗</span>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+
+    private sealed record QaAction(string Label, string Hint, string Href, string Glyph, string Tone);
+
+    private QaAction? _primary;
+    private List<QaAction> _actions = new();
+
+    protected override void OnParametersSet()
+    {
+        var all = new List<QaAction>();
+
+        if (Context.Can(StaffPages.Pos))
+            all.Add(new("New counter sale", "Ring up a walk-in sale", "/admin/pos", "⌗", "brand"));
+        if (Context.Can(StaffPages.OnlineOrders))
+            all.Add(new("Online orders", "Packing & delivery", "/admin/online-orders", "◍", "blue"));
+        if (Context.Can(StaffPages.CounterOrders))
+            all.Add(new("Counter orders", "Showroom sales", "/admin/counter-orders", "◉", "gold"));
+        if (Context.Can(StaffPages.Products))
+            all.Add(new("Products", "Catalog & stock", "/admin/products", "▤", "brand"));
+        if (Context.Can(StaffPages.Customers))
+            all.Add(new("Customers", "Profiles & history", "/admin/customers", "☺", "gold"));
+        if (Context.Can(StaffPages.Chat))
+            all.Add(new("Live chat", "Visitor replies", "/admin/chat", "✉", "rose"));
+        if (Context.Can(StaffPages.Payments))
+            all.Add(new("Payments", "Collection ledger", "/admin/payments", "৳", "green"));
+        if (Context.Can(StaffPages.Insights))
+            all.Add(new("Insights", "Demand & carts", "/admin/insights", "◎", "blue"));
+        if (Context.Can(StaffPages.AiAnalysis))
+            all.Add(new("AI analysis", "Ask about sales", "/admin/ai-analysis", "✦", "gold"));
+
+        if (all.Count == 0)
+        {
+            _primary = new("Back to storefront", "Open the shop", "/", "↗", "brand");
+            _actions = new List<QaAction>();
+            return;
+        }
+
+        _primary = all[0];
+        _actions = all.Skip(1).ToList();
+    }
+}

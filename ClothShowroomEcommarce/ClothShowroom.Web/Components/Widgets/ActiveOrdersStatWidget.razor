@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-rose">
+    <div class="ws-top">
+        <span class="s-ico">◉</span>
+        <span class="ws-tag">Live</span>
+    </div>
+    <div class="s-label">Active orders</div>
+    <div class="s-value">@Context.Summary.PendingOrders</div>
+    <div class="s-meta">Pending, confirmed or packed</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

@@ -1,0 +1,256 @@
+@page "/admin/widgets"
+@page "/admin/widgets/{UserId:int}"
+@layout AdminLayout
+@attribute [Authorize(Roles = "Admin")]
+@inject IUserManager Users
+@inject IWidgetManager Widgets
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Dashboard Widgets — Clothique Staff</PageTitle>
+
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+    <div>
+        <span class="eyebrow">Access control</span>
+        <h1 style="font-size:2.3rem">Dashboard widgets</h1>
+        <p class="muted">Assign any number of widgets to each staff member and control the order they appear on the dashboard.</p>
+    </div>
+    <a class="btn btn-outline btn-sm" href="/admin/users">← Users &amp; roles</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <div class="@(_error ? "form-error" : "form-success")" style="margin-bottom:16px">@_message</div>
+}
+
+<div class="data-card" style="margin-bottom:20px">
+    <div class="data-toolbar">
+        <h2>Select user</h2>
+        <span class="muted small">Widgets are assigned per staff account</span>
+    </div>
+    <div class="panel-body">
+        <div class="field" style="margin-bottom:0;max-width:560px">
+            <label for="widgetUserSelect">User</label>
+            <select id="widgetUserSelect" class="select" @bind="_selectedUserId" @bind:after="OnUserChangedAsync">
+                <option value="0">— Select user —</option>
+                @foreach (var u in _users)
+                {
+                    <option value="@u.Id">@UserLabel(u)</option>
+                }
+            </select>
+        </div>
+    </div>
+</div>
+
+@if (_selectedUser is not null)
+{
+    <div class="data-card" style="margin-bottom:20px">
+        <div class="data-toolbar">
+            <div>
+                <h2>Assign widget to @_selectedUser.FullName</h2>
+                <div class="cell-sub" style="margin-top:4px">
+                    @_selectedUser.Username
+                    <span class="badge @RoleBadge(_selectedUser.Role)">@_selectedUser.Role</span>
+                </div>
+            </div>
+            <button class="btn btn-outline btn-sm" @onclick="ResetAsync">Reset to role defaults</button>
+        </div>
+        <div class="panel-body">
+            <div class="widget-manage-picker">
+                <div class="field" style="margin-bottom:0">
+                    <label for="widgetComponentSelect">Widget</label>
+                    <select id="widgetComponentSelect" class="select" @bind="_selectedComponentValue">
+                        @foreach (var group in _widgetOptions.GroupBy(w => w.GetGroupName()))
+                        {
+                            <optgroup label="@group.Key">
+                                @foreach (var w in group)
+                                {
+                                    <option value="@((int)w)">@w.GetDisplayName()</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                    <label for="widgetTypeSelect">Widget type</label>
+                    <select id="widgetTypeSelect" class="select" @bind="_selectedTypeValue">
+                        @foreach (var type in Enum.GetValues<WidgetType>())
+                        {
+                            <option value="@((int)type)">@type.GetDisplayName()</option>
+                        }
+                    </select>
+                </div>
+                <button class="btn btn-sm" @onclick="AssignAsync">+ Add widget</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="data-card">
+        <div class="data-toolbar">
+            <div>
+                <h2>Assigned widgets (@_widgets.Count)</h2>
+                <div class="cell-sub" style="margin-top:4px">Order shown here is the exact order displayed on this user's dashboard</div>
+            </div>
+        </div>
+        @if (_widgets.Count == 0)
+        {
+            <div class="table-empty">
+                <div class="e-ico">▦</div>
+                <strong>No widgets assigned to this user.</strong>
+                <p class="small">Use the form above to add widgets or click "Reset to role defaults".</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th style="width:56px">#</th>
+                            <th>Widget name</th>
+                            <th>Group</th>
+                            <th>Type</th>
+                            <th>Component</th>
+                            <th class="text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < _widgets.Count; i++)
+                        {
+                            var w = _widgets[i];
+                            var index = i;
+                            <tr>
+                                <td class="cell-sub">@(index + 1)</td>
+                                <td class="cell-main">@w.WidgetComponentId.GetDisplayName()</td>
+                                <td><span class="badge">@w.WidgetComponentId.GetGroupName()</span></td>
+                                <td><span class="badge @TypeBadge(w.WidgetType)">@w.WidgetType.GetDisplayName()</span></td>
+                                <td><code class="widget-code">@w.WidgetComponentId</code></td>
+                                <td>
+                                    <div class="row-actions" style="justify-content:flex-end">
+                                        <button class="btn btn-ghost btn-sm" disabled="@(index == 0)" @onclick='() => MoveAsync(w, "up")' title="Move up">↑</button>
+                                        <button class="btn btn-ghost btn-sm" disabled="@(index == _widgets.Count - 1)" @onclick='() => MoveAsync(w, "down")' title="Move down">↓</button>
+                                        <button class="btn btn-ghost btn-sm" style="color:var(--danger)" @onclick="() => RemoveAsync(w)" title="Remove widget">Remove</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="data-card">
+        <div class="table-empty">
+            <div class="e-ico">☺</div>
+            <strong>Select a user above to manage their dashboard widgets.</strong>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int UserId { get; set; }
+
+    private static readonly WidgetComponents[] _widgetOptions = Enum.GetValues<WidgetComponents>();
+
+    private List<AppUser> _users = new();
+    private AppUser? _selectedUser;
+    private List<Widget> _widgets = new();
+    private int _selectedUserId;
+    private int _selectedComponentValue = (int)WidgetComponents.TodayRevenueStatWidget;
+    private int _selectedTypeValue = (int)WidgetType.Essentials;
+    private string? _message;
+    private bool _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _users = await Users.GetAllAsync();
+        _selectedUserId = UserId;
+        _selectedUser = UserId > 0 ? _users.FirstOrDefault(u => u.Id == UserId) : null;
+        _widgets = _selectedUser is null ? new List<Widget>() : await Widgets.GetUserWidgetsAsync(UserId);
+    }
+
+    private async Task OnUserChangedAsync()
+    {
+        _message = null;
+        if (_selectedUserId <= 0)
+        {
+            Nav.NavigateTo("/admin/widgets");
+            return;
+        }
+        Nav.NavigateTo($"/admin/widgets/{_selectedUserId}");
+        await Task.CompletedTask;
+    }
+
+    private async Task AssignAsync()
+    {
+        if (_selectedUser is null) return;
+        _message = null;
+
+        var widget = new Widget
+        {
+            UserId = _selectedUser.Id,
+            WidgetComponentId = (WidgetComponents)_selectedComponentValue,
+            WidgetType = (WidgetType)_selectedTypeValue
+        };
+
+        var (created, error) = await Widgets.AssignAsync(widget);
+        _error = created is null;
+        _message = created is null
+            ? error
+            : $"Widget '{widget.WidgetComponentId.GetDisplayName()}' assigned successfully.";
+
+        if (created is not null)
+            _widgets = await Widgets.GetUserWidgetsAsync(_selectedUser.Id);
+    }
+
+    private async Task MoveAsync(Widget widget, string direction)
+    {
+        if (_selectedUser is null) return;
+        await Widgets.MoveAsync(widget.Id, _selectedUser.Id, direction);
+        _widgets = await Widgets.GetUserWidgetsAsync(_selectedUser.Id);
+    }
+
+    private async Task RemoveAsync(Widget widget)
+    {
+        if (_selectedUser is null) return;
+        var ok = await JS.InvokeAsync<bool>("confirm", $"Remove '{widget.WidgetComponentId.GetDisplayName()}' from {_selectedUser.Username}?");
+        if (!ok) return;
+
+        await Widgets.RemoveAsync(widget.Id);
+        _error = false;
+        _message = "Widget removed.";
+        _widgets = await Widgets.GetUserWidgetsAsync(_selectedUser.Id);
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_selectedUser is null) return;
+        var ok = await JS.InvokeAsync<bool>("confirm", $"Reset all dashboard widgets for {_selectedUser.Username} to {_selectedUser.Role} defaults?");
+        if (!ok) return;
+
+        await Widgets.ResetUserWidgetsAsync(_selectedUser.Id, _selectedUser.Role);
+        _error = false;
+        _message = $"Widgets reset to {_selectedUser.Role} defaults.";
+        _widgets = await Widgets.GetUserWidgetsAsync(_selectedUser.Id);
+    }
+
+    private static string UserLabel(AppUser u) =>
+        $"{(string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName)} (@{u.Username} — {u.Role})";
+
+    private static string TypeBadge(WidgetType type) => type switch
+    {
+        WidgetType.Alert => "badge-cancelled",
+        WidgetType.Notification => "badge-partial",
+        _ => "badge-confirmed"
+    };
+
+    private static string RoleBadge(string role) => role switch
+    {
+        "Admin" => "badge-confirmed",
+        "Manager" => "badge-packed",
+        _ => "badge-counter"
+    };
+}

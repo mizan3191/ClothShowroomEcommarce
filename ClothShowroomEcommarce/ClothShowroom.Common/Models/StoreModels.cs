@@ -72,6 +72,11 @@ public class DashboardSummary
     public List<TopProductDto> TopProducts { get; set; } = new();
     public List<LowStockDto> LowStock { get; set; } = new();
     public List<RevenuePointDto> RevenueLast7 { get; set; } = new();
+
+    /// <summary>Orders handled today by the signed-in staff member (counter sales).</summary>
+    public int MyTodayOrders { get; set; }
+    /// <summary>Payments collected today by the signed-in staff member.</summary>
+    public decimal MyTodayCollected { get; set; }
 }
 
 public class ImageUploadRequest

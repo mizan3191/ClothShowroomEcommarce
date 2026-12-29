@@ -1,0 +1,13 @@
+<div class="stat-card ws-card @(Context.Summary.LowStockCount > 0 ? "ws-tone-alert" : "ws-tone-green")">
+    <div class="ws-top">
+        <span class="s-ico">⚠</span>
+        <span class="ws-tag">@(Context.Summary.LowStockCount > 0 ? "Alert" : "Healthy")</span>
+    </div>
+    <div class="s-label">Low stock</div>
+    <div class="s-value">@Context.Summary.LowStockCount</div>
+    <div class="s-meta">Variants at or below threshold</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

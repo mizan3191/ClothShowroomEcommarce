@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-gold">
+    <div class="ws-top">
+        <span class="s-ico">◍</span>
+        <span class="ws-tag">Lifetime</span>
+    </div>
+    <div class="s-label">Total revenue</div>
+    <div class="s-value">৳@Context.Summary.TotalRevenue.ToString("N0")</div>
+    <div class="s-meta">@Context.Summary.TotalOrders orders lifetime</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

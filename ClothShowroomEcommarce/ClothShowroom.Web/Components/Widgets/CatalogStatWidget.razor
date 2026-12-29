@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-gold">
+    <div class="ws-top">
+        <span class="s-ico">▤</span>
+        <span class="ws-tag">Catalog</span>
+    </div>
+    <div class="s-label">Catalog</div>
+    <div class="s-value">@Context.Summary.TotalProducts</div>
+    <div class="s-meta">@Context.Summary.TotalCustomers customers · @Context.Summary.LowStockCount low stock</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

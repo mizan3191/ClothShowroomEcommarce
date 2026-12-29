@@ -1,0 +1,31 @@
+<div class="panel">
+    <div class="panel-head">
+        <h3>Top products</h3>
+        <a class="link-arrow" href="/admin/products">Catalog</a>
+    </div>
+    <div class="panel-body" style="padding-top:8px">
+        @if (Context.Summary.TopProducts.Count == 0)
+        {
+            <p class="muted small">No sales recorded yet.</p>
+        }
+        else
+        {
+            <div class="list-mini">
+                @foreach (var p in Context.Summary.TopProducts)
+                {
+                    <div class="row">
+                        <div>
+                            <div class="l">@p.Name</div>
+                            <div class="s">@p.Quantity sold</div>
+                        </div>
+                        <div class="amount-strong">৳@p.Revenue.ToString("N0")</div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

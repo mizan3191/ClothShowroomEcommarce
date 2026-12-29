@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-green">
+    <div class="ws-top">
+        <span class="s-ico">☺</span>
+        <span class="ws-tag">People</span>
+    </div>
+    <div class="s-label">Customers</div>
+    <div class="s-value">@Context.Summary.TotalCustomers</div>
+    <div class="s-meta">Registered customers</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

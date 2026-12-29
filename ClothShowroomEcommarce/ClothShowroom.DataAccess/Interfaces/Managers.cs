@@ -1,6 +1,7 @@
 using ClothShowroom.Common;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Domain.Enums;
+using ClothShowroom.Domain.Widgets;
 
 namespace ClothShowroom.DataAccess.Interfaces;
 
@@ -82,7 +83,18 @@ public interface IOrderManager
 
 public interface IDashboardManager
 {
-    Task<DashboardSummary> GetSummaryAsync();
+    Task<DashboardSummary> GetSummaryAsync(string? username = null);
+}
+
+/// <summary>Per-user dashboard widget assignments (add, remove, reorder, reset to role defaults).</summary>
+public interface IWidgetManager
+{
+    Task<List<Widget>> GetUserWidgetsAsync(int userId);
+    Task<bool> IsAssignedAsync(int userId, WidgetComponents component);
+    Task<(Widget? Widget, string? Error)> AssignAsync(Widget widget);
+    Task<bool> RemoveAsync(int id);
+    Task<bool> MoveAsync(int id, int userId, string direction);
+    Task ResetUserWidgetsAsync(int userId, string roleName);
 }
 
 public interface IAnalyticsManager

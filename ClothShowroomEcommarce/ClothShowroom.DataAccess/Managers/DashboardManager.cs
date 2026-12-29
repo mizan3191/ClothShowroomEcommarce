@@ -10,11 +10,12 @@ public class DashboardManager : IDashboardManager
     private readonly AppDbContext _db;
     public DashboardManager(AppDbContext db) => _db = db;
 
-    public async Task<DashboardSummary> GetSummaryAsync()
+    public async Task<DashboardSummary> GetSummaryAsync(string? username = null)
     {
         var today = DateTime.UtcNow.Date;
         var tomorrow = today.AddDays(1);
         var weekAgo = today.AddDays(-6);
+        var staff = (username ?? "").Trim();
 
         var orders = await _db.Orders
             .Include(o => o.Customer)
@@ -78,7 +79,14 @@ public class DashboardManager : IDashboardManager
             RecentOrders = orders.OrderByDescending(o => o.CreatedAt).Take(6).ToList(),
             TopProducts = topProducts,
             LowStock = lowStock.Take(6).ToList(),
-            RevenueLast7 = revenueLast7
+            RevenueLast7 = revenueLast7,
+            MyTodayOrders = staff.Length == 0 ? 0 : orders.Count(o =>
+                o.CreatedAt >= today && o.CreatedAt < tomorrow &&
+                string.Equals(o.HandledBy, staff, StringComparison.OrdinalIgnoreCase)),
+            MyTodayCollected = staff.Length == 0 ? 0 : payments
+                .Where(p => p.PaidAt >= today && p.PaidAt < tomorrow &&
+                            string.Equals(p.CollectedBy, staff, StringComparison.OrdinalIgnoreCase))
+                .Sum(p => p.Amount)
         };
     }
 }

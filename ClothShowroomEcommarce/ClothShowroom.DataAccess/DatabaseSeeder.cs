@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ClothShowroom.Domain.Entities;
 using ClothShowroom.Domain.Enums;
 using ClothShowroom.Domain.Security;
+using ClothShowroom.Domain.Widgets;
 
 namespace ClothShowroom.DataAccess;
 
@@ -22,6 +23,34 @@ public static class DatabaseSeeder
         if (!await db.Orders.AnyAsync()) await SeedOrdersAsync(db);
         await SeedChatAsync(db);
         await SeedShowroomProfileAsync(db);
+        await SeedWidgetsAsync(db);
+    }
+
+    /// <summary>
+    /// One-time seed: when the Widgets table is empty (fresh install or first
+    /// run after the AddDashboardWidgets migration), give every existing staff
+    /// account the default dashboard widgets for its role.
+    /// </summary>
+    private static async Task SeedWidgetsAsync(AppDbContext db)
+    {
+        if (await db.Widgets.AnyAsync()) return;
+
+        var users = await db.Users.AsNoTracking().Select(u => new { u.Id, u.Role }).ToListAsync();
+        foreach (var user in users)
+        {
+            int order = 1;
+            foreach (var (component, type) in WidgetExtensions.GetRoleDefaults(user.Role))
+            {
+                db.Widgets.Add(new Widget
+                {
+                    UserId = user.Id,
+                    WidgetComponentId = component,
+                    WidgetType = type,
+                    WidgetOrder = order++
+                });
+            }
+        }
+        await db.SaveChangesAsync();
     }
 
     private static async Task SeedShowroomProfileAsync(AppDbContext db)

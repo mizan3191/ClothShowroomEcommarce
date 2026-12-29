@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-brand ws-feature">
+    <div class="ws-top">
+        <span class="s-ico">৳</span>
+        <span class="ws-tag">Mine</span>
+    </div>
+    <div class="s-label">My collection today</div>
+    <div class="s-value">৳@Context.Summary.MyTodayCollected.ToString("N0")</div>
+    <div class="s-meta">@Context.Summary.MyTodayOrders order@(Context.Summary.MyTodayOrders == 1 ? "" : "s") handled by you today</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

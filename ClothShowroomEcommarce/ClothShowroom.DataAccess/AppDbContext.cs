@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using ClothShowroom.Domain.Entities;
+using ClothShowroom.Domain.Widgets;
 
 namespace ClothShowroom.DataAccess;
 
@@ -60,6 +61,7 @@ public class AppDbContext : DbContext
     public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<Widget> Widgets => Set<Widget>();
 
     private sealed record AuditSnapshot(
         EntityEntry Entry,
@@ -551,6 +553,18 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.ShowroomImage).WithMany()
                 .HasForeignKey(x => x.ShowroomImageId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Widget>(e =>
+        {
+            e.ToTable("Widgets");
+            e.Property(x => x.WidgetComponentId).HasConversion<int>();
+            e.Property(x => x.WidgetType).HasConversion<int>();
+            e.HasIndex(x => new { x.UserId, x.WidgetComponentId }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.WidgetOrder });
+            e.HasOne<AppUser>().WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

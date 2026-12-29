@@ -51,6 +51,7 @@
                         <td><span class="badge @(u.IsActive ? "badge-delivered" : "badge-cancelled")">@(u.IsActive ? "Active" : "Disabled")</span></td>
                         <td>
                             <div class="row-actions">
+                                <a class="btn btn-outline btn-sm" href="/admin/widgets/@u.Id">Widgets</a>
                                 <button class="btn btn-outline btn-sm" @onclick="() => OpenEdit(u)">Edit</button>
                                 <button class="btn btn-ghost btn-sm" @onclick="() => Toggle(u)">@(u.IsActive ? "Disable" : "Enable")</button>
                                 <button class="btn btn-ghost btn-sm" @onclick="() => OpenReset(u)">Reset PW</button>

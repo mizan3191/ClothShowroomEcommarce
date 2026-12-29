@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-blue">
+    <div class="ws-top">
+        <span class="s-ico">◍</span>
+        <span class="ws-tag">Online</span>
+    </div>
+    <div class="s-label">Online orders</div>
+    <div class="s-value">@Context.Summary.OnlineOrders</div>
+    <div class="s-meta">Storefront orders lifetime</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

@@ -30,6 +30,7 @@ public static class StaffPages
     public const string AuditLog = "audit-log";
     public const string ErrorLog = "error-log";
     public const string Users = "users";
+    public const string Widgets = "widgets";
 
     public sealed record PageDef(string Key, string Label, string Description, string Group, string Path, bool AdminOnly = false);
 
@@ -54,7 +55,8 @@ public static class StaffPages
         new PageDef(Payments, "Payments", "Payment ledger and collection status.", "Money", "/admin/payments"),
         new PageDef(AuditLog, "Audit Log", "Track staff actions and record changes.", "Admin", "/admin/audit-logs"),
         new PageDef(ErrorLog, "Error Logs", "Application errors captured for troubleshooting.", "Admin", "/admin/error-logs"),
-        new PageDef(Users, "Users & Roles", "Staff accounts and page permissions.", "Access", "/admin/users", AdminOnly: true)
+        new PageDef(Users, "Users & Roles", "Staff accounts and page permissions.", "Access", "/admin/users", AdminOnly: true),
+        new PageDef(Widgets, "Dashboard Widgets", "Assign dashboard widgets per staff member and control their order.", "Access", "/admin/widgets", AdminOnly: true)
     };
 
     /// <summary>Pages that can be granted to non-admin staff from the user editor.</summary>
@@ -148,6 +150,7 @@ public static class StaffPages
         if (p is "/admin/audit-logs" or "/adm/auditloglist") return new[] { AuditLog };
         if (p is "/admin/error-logs" or "/adm/errorloglist") return new[] { ErrorLog };
         if (p is "/admin/users") return new[] { Users };
+        if (p.StartsWith("/admin/widgets")) return new[] { Widgets };
         return Array.Empty<string>();
     }
 }

@@ -1,0 +1,30 @@
+<div class="panel">
+    <div class="panel-head">
+        <h3>Recent orders</h3>
+        <a class="link-arrow" href="/admin/online-orders">View all</a>
+    </div>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th>Order</th><th>Customer</th><th>Channel</th><th>Total</th><th>Status</th></tr></thead>
+            <tbody>
+                @foreach (var o in Context.Summary.RecentOrders)
+                {
+                    <tr>
+                        <td>
+                            <a class="cell-main" href="/admin/order/@o.Id">@o.OrderNumber</a>
+                            <div class="cell-sub">@o.CreatedAt.ToLocalTime().ToString("dd MMM · hh:mm tt")</div>
+                        </td>
+                        <td>@o.ContactName<div class="cell-sub">@o.ContactPhone</div></td>
+                        <td><span class="badge badge-@o.Channel.ToString().ToLower()">@o.Channel</span></td>
+                        <td class="amount-strong">৳@o.TotalAmount.ToString("N0")</td>
+                        <td><span class="badge badge-@o.Status.ToString().ToLower()">@o.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}

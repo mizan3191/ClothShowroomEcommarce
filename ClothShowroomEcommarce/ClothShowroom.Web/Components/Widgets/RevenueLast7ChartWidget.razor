@@ -1,0 +1,141 @@
+@using System.Globalization
+
+<div class="panel rev-chart-panel">
+    <div class="panel-head">
+        <div>
+            <span class="rev-eyebrow">Analytics</span>
+            <h3>Revenue · last 7 days</h3>
+        </div>
+        <span class="badge badge-delivered">Paid payments</span>
+    </div>
+    <div class="panel-body">
+        @if (_points.Count == 0)
+        {
+            <p class="muted small">No revenue recorded in the last 7 days.</p>
+        }
+        else
+        {
+            <div class="rev-chart">
+                <div class="rev-yaxis" aria-hidden="true">
+                    @foreach (var tick in _ticks)
+                    {
+                        <span>@Tick(tick)</span>
+                    }
+                </div>
+
+                <div class="rev-plot">
+                    <div class="rev-gridlines" aria-hidden="true">
+                        @for (int i = 0; i < 5; i++)
+                        {
+                            <span class="rev-gridline @(i == 4 ? "is-base" : "")"></span>
+                        }
+                    </div>
+
+                    <div class="rev-bars">
+                        @foreach (var point in _points)
+                        {
+                            var h = point.Revenue <= 0 ? 0d : Math.Max(3d, (double)(point.Revenue / _niceMax) * 100d);
+                            var isToday = point.Day.Date == DateTime.UtcNow.Date;
+                            <div class="rev-col">
+                                <div class="rev-bar-wrap">
+                                    <div class="rev-bar @(isToday ? "is-today" : "") @(point.Revenue <= 0 ? "is-zero" : "")"
+                                         style="height:@(h.ToString("0.##", CultureInfo.InvariantCulture))%">
+                                        <span class="rev-val">@Compact(point.Revenue)</span>
+                                        <span class="rev-tip">
+                                            <strong>৳@point.Revenue.ToString("N0")</strong>
+                                            · @point.Orders order@(point.Orders == 1 ? "" : "s")
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div></div>
+
+                <div class="rev-xaxis">
+                    @foreach (var point in _points)
+                    {
+                        var isToday = point.Day.Date == DateTime.UtcNow.Date;
+                        <span class="rev-day @(isToday ? "is-today" : "")">
+                            <em>@(isToday ? "Today" : point.Day.ToLocalTime().ToString("ddd"))</em>
+                            <small>@point.Day.ToLocalTime().ToString("dd MMM")</small>
+                        </span>
+                    }
+                </div>
+            </div>
+
+            <div class="rev-foot">
+                <div class="rev-stat">
+                    <span class="rv-label">7-day total</span>
+                    <span class="rv-value">৳@_total.ToString("N0")</span>
+                </div>
+                <div class="rev-stat">
+                    <span class="rv-label">Daily average</span>
+                    <span class="rv-value">৳@_average.ToString("N0")</span>
+                </div>
+                <div class="rev-stat">
+                    <span class="rv-label">Best day</span>
+                    <span class="rv-value">@(_best is null ? "—" : _best.Day.ToLocalTime().ToString("ddd, dd MMM"))</span>
+                    <span class="rv-sub">@(_best is null ? "" : "৳" + _best.Revenue.ToString("N0"))</span>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+
+    private List<RevenuePointDto> _points = new();
+    private decimal _niceMax = 1000m;
+    private decimal _total;
+    private decimal _average;
+    private RevenuePointDto? _best;
+    private List<decimal> _ticks = new();
+
+    protected override void OnParametersSet()
+    {
+        _points = Context.Summary.RevenueLast7;
+        if (_points.Count == 0)
+        {
+            _ticks = new();
+            return;
+        }
+
+        var max = _points.Max(p => p.Revenue);
+        _niceMax = NiceCeil(max);
+        _total = _points.Sum(p => p.Revenue);
+        _average = _total / _points.Count;
+        _best = _points.OrderByDescending(p => p.Revenue).FirstOrDefault();
+        _ticks = Enumerable.Range(0, 5)
+            .Select(i => _niceMax * (4 - i) / 4m)
+            .ToList();
+    }
+
+    private static decimal NiceCeil(decimal value)
+    {
+        if (value <= 0) return 1000m;
+        var magnitude = (decimal)Math.Pow(10, Math.Floor(Math.Log10((double)value)));
+        var normalized = value / magnitude;
+        decimal nice = normalized <= 1m ? 1m
+            : normalized <= 2m ? 2m
+            : normalized <= 2.5m ? 2.5m
+            : normalized <= 5m ? 5m
+            : 10m;
+        return nice * magnitude;
+    }
+
+    private static string Tick(decimal value)
+    {
+        if (value >= 1000m) return "৳" + (value / 1000m).ToString("0.#") + "k";
+        return "৳" + value.ToString("0");
+    }
+
+    private static string Compact(decimal value)
+    {
+        if (value >= 1000m) return "৳" + (value / 1000m).ToString("0.#") + "k";
+        return "৳" + value.ToString("0");
+    }
+}

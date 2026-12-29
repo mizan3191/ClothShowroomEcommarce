@@ -1,0 +1,13 @@
+<div class="stat-card ws-card ws-tone-blue">
+    <div class="ws-top">
+        <span class="s-ico">◈</span>
+        <span class="ws-tag">Today</span>
+    </div>
+    <div class="s-label">Orders today</div>
+    <div class="s-value">@Context.Summary.TodayOrders</div>
+    <div class="s-meta">Across online &amp; counter</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WidgetContext Context { get; set; } = default!;
+}
