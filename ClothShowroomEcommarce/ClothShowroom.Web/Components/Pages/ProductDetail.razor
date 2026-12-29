@@ -34,10 +34,11 @@
 
         <div class="detail-grid">
             <div class="detail-media-wrap">
-                <div class="detail-media">
+                <div class="detail-media @(string.IsNullOrWhiteSpace(_activeImageUrl) ? "" : "is-zoomable")" @onclick="OpenLightbox">
                     @if (!string.IsNullOrWhiteSpace(_activeImageUrl))
                     {
                         <img src="@_activeImageUrl" alt="@_product.Name" />
+                        <span class="detail-zoom-hint">Hover to zoom · Click to enlarge</span>
                     }
                     else
                     {
@@ -187,6 +188,25 @@
     }
 </div>
 
+@if (_lightboxOpen && !string.IsNullOrWhiteSpace(_activeImageUrl))
+{
+    <div class="pd-lightbox" @onclick="CloseLightbox" role="dialog" aria-modal="true" aria-label="Product image preview">
+        <button type="button" class="pd-lightbox-close" @onclick="CloseLightbox" @onclick:stopPropagation aria-label="Close preview">×</button>
+        @if (_galleryUrls.Count > 1)
+        {
+            <button type="button" class="pd-lightbox-nav prev" @onclick='() => StepLightbox(-1)' @onclick:stopPropagation aria-label="Previous image">‹</button>
+            <button type="button" class="pd-lightbox-nav next" @onclick="() => StepLightbox(1)" @onclick:stopPropagation aria-label="Next image">›</button>
+        }
+        <div class="pd-lightbox-stage" @onclick:stopPropagation>
+            <img src="@_activeImageUrl" alt="@_product?.Name" />
+            @if (_galleryUrls.Count > 1)
+            {
+                <span class="pd-lightbox-count">@(CurrentImageIndex + 1) / @_galleryUrls.Count</span>
+            }
+        </div>
+    </div>
+}
+
 @code {
     [Parameter] public string Slug { get; set; } = "";
 
@@ -197,9 +217,13 @@
     private string _activeImageUrl = "";
     private int _qty = 1;
     private string? _message;
+    private bool _lightboxOpen;
+
+    private int CurrentImageIndex => Math.Max(0, _galleryUrls.IndexOf(_activeImageUrl));
 
     protected override async Task OnParametersSetAsync()
     {
+        _lightboxOpen = false;
         _product = await Products.GetBySlugAsync(Slug);
         _galleryUrls = new();
         if (_product is not null)
@@ -279,5 +303,20 @@
     {
         AddToCart();
         Nav.NavigateTo("/cart");
+    }
+
+    private void OpenLightbox()
+    {
+        if (string.IsNullOrWhiteSpace(_activeImageUrl)) return;
+        _lightboxOpen = true;
+    }
+
+    private void CloseLightbox() => _lightboxOpen = false;
+
+    private void StepLightbox(int direction)
+    {
+        if (_galleryUrls.Count == 0) return;
+        var next = (CurrentImageIndex + direction + _galleryUrls.Count) % _galleryUrls.Count;
+        _activeImageUrl = _galleryUrls[next];
     }
 }
