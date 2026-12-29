@@ -248,10 +248,12 @@ public class AiAnalyticsService
         if (HasAny(q, "বাতিল", "cancel", "ক্যান্সেল", "batil", "kansel"))
             return await _analytics.GetCancellationsAsync(fromUtc, toUtcExclusive, rangeLabel);
 
-        if (HasAny(q, "স্টক", "stock", "রিঅর্ডার", "reorder", "stock shesh", "stock kom"))
+        if (HasAny(q, "স্টক", "stock", "রিঅর্ডার", "reorder", "stock shesh", "stock kom",
+                "পিস", "pieces", "pcs", "কয়টা", "কয়টি", "koyta", "koyti", "মজুদ", "inventory",
+                "available", "কত আছে", "আছে কত", "koto ache", "ache koto"))
         {
             var search = await ResolveCatalogSearchAsync(q);
-            return await _analytics.GetStockOverviewAsync(fromUtc, toUtcExclusive, rangeLabel, take, search);
+            return await _analytics.GetStockOverviewAsync(fromUtc, toUtcExclusive, rangeLabel, take, search, q);
         }
 
         if (HasAny(q, "টপ", "top", "সেরা", "best", "popular", "জনপ্রিয়", "বেশি বিক্রি", "বিক্রিত",
@@ -285,7 +287,7 @@ public class AiAnalyticsService
             // whole showroom. Scope by the named product/category when we can.
             var namedInSales = await ResolveCatalogSearchAsync(q);
             if (namedInSales is not null)
-                return await _analytics.GetProductSalesAsync(fromUtc, toUtcExclusive, rangeLabel, namedInSales);
+                return await _analytics.GetProductSalesAsync(fromUtc, toUtcExclusive, rangeLabel, namedInSales, q);
 
             return await _analytics.GetSalesSummaryAsync(fromUtc, toUtcExclusive, rangeLabel);
         }
@@ -294,7 +296,7 @@ public class AiAnalyticsService
         // stock question for exactly that item instead of the whole catalogue.
         var named = await ResolveCatalogSearchAsync(q);
         if (named is not null)
-            return await _analytics.GetStockOverviewAsync(fromUtc, toUtcExclusive, rangeLabel, take, named);
+            return await _analytics.GetStockOverviewAsync(fromUtc, toUtcExclusive, rangeLabel, take, named, q);
 
         return null;
     }
@@ -444,6 +446,7 @@ public class AiAnalyticsService
                 new() { "বিক্রি", "«আজ কত টাকা বিক্রি হলো?»" },
                 new() { "টপ প্রোডাক্ট", "«এই মাসে টপ ৫টি প্রোডাক্ট কী?»" },
                 new() { "স্টক", "«কোন সাইজের স্টক কম?»" },
+                new() { "রঙ/সাইজের স্টক", "«Premium Ribbed Turtleneck Sweater কালো রঙের কত পিস?»" },
                 new() { "অর্ডার", "«গত ৭ দিনে কত অর্ডার এসেছে?»" },
                 new() { "বাতিল", "«এই মাসে কত অর্ডার বাতিল হয়েছে?»" },
                 new() { "পেমেন্ট", "«বিকাশে কত টাকা এসেছে?»" },
@@ -485,7 +488,11 @@ public class AiAnalyticsService
                   "'কত অর্ডার ডেলিভারির জন্য প্রস্তুত/শিপড/পেন্ডিং' থাকলে currentStatusCounts ব্যবহার করো; প্রশ্নে 'আজকে', " +
                   "'এই মাসে', 'কত শিপ/প্যাক/ডেলিভার হলো' থাকলে movementInRange ব্যবহার করো। একই উত্তরে দুই ভাগের সংখ্যা " +
                   "মিশাবে না, আর প্রশ্নের সাথে সম্পর্কিত সংখ্যাটিই বলো।"
-                : "";
+                : result.Tool is "GetStockSnapshot" or "GetProductSales"
+                    ? " প্রশ্নে রঙ বা সাইজ থাকলে ডেটার filters (color/size) দেখে শুধু সেই রঙ/সাইজের সংখ্যাই বলো; পুরো প্রোডাক্টের " +
+                      "সব ভ্যারিয়েন্ট গুনে বলবে না। ডেটায় found=false থাকলে শুধু না-থাকার কথাটা বলো আর উপলব্ধ রঙ/সাইজ তালিকা " +
+                      "উল্লেখ করো। হিসাব headline-এ আগে থেকেই করা আছে — সেই সংখ্যাই ব্যবহার করো।"
+                    : "";
 
             var userPrompt =
                 $"প্রশ্ন: {question}\n" +

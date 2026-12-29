@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ClothShowroom.Common;
 using ClothShowroom.DataAccess.Interfaces;
 using ClothShowroom.DataAccess.Search;
@@ -278,6 +279,310 @@ public class AiAnalyticsManager : IAiAnalyticsManager
         return string.Join("/", parts);
     }
 
+    // ── Colour / size understanding (Bangla + Banglish + English) ───────
+
+    /// <summary>Spoken colour words (Bangla, Banglish, English) mapped to canonical English colour names.</summary>
+    private static readonly Dictionary<string, string> ColorSynonyms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Bangla (suffix-tolerant matching is used for these)
+        ["কালো"] = "Black", ["কাল"] = "Black",
+        ["সাদা"] = "White",
+        ["লাল"] = "Red",
+        ["নীল"] = "Blue", ["নীলা"] = "Blue",
+        ["আকাশি"] = "Sky", ["আকাশী"] = "Sky",
+        ["সবুজ"] = "Green",
+        ["হলুদ"] = "Yellow",
+        ["গোলাপি"] = "Pink", ["গোলাপী"] = "Pink",
+        ["কমলা"] = "Orange",
+        ["বেগুনি"] = "Purple", ["বেগুনী"] = "Purple",
+        ["বাদামি"] = "Brown", ["বাদামী"] = "Brown", ["চকলেট"] = "Brown",
+        ["ধূসর"] = "Gray", ["ধুসর"] = "Gray",
+        ["মেরুন"] = "Maroon",
+        ["নেভি"] = "Navy",
+        ["ক্রিম"] = "Cream",
+        ["সোনালি"] = "Gold", ["গোল্ড"] = "Gold",
+        ["টিল"] = "Teal", ["ফিরোজা"] = "Teal",
+        ["চারকোল"] = "Charcoal",
+        ["আইভরি"] = "Ivory",
+        ["সেজ"] = "Sage",
+        ["ন্যাচারাল"] = "Natural",
+        ["বেইজ"] = "Beige", ["বিজ"] = "Beige",
+        // Banglish
+        ["kalo"] = "Black", ["kalu"] = "Black", ["kala"] = "Black", ["kaloo"] = "Black",
+        ["shada"] = "White", ["sada"] = "White", ["sheda"] = "White",
+        ["lal"] = "Red", ["laal"] = "Red",
+        ["nil"] = "Blue", ["neel"] = "Blue", ["nill"] = "Blue",
+        ["akashi"] = "Sky", ["aakashi"] = "Sky", ["akashy"] = "Sky",
+        ["sobuj"] = "Green", ["shobuj"] = "Green", ["shobooj"] = "Green",
+        ["holud"] = "Yellow", ["holod"] = "Yellow", ["hulud"] = "Yellow",
+        ["golapi"] = "Pink", ["gulapi"] = "Pink", ["golapy"] = "Pink",
+        ["komola"] = "Orange", ["komla"] = "Orange", ["kumla"] = "Orange",
+        ["beguni"] = "Purple", ["beguny"] = "Purple",
+        ["badami"] = "Brown", ["bodami"] = "Brown", ["badamy"] = "Brown", ["chocolate"] = "Brown",
+        ["dhusor"] = "Gray", ["dhushor"] = "Gray", ["dusor"] = "Gray",
+        ["merun"] = "Maroon", ["marun"] = "Maroon",
+        ["nebi"] = "Navy", ["nabi"] = "Navy", ["nevy"] = "Navy",
+        ["krim"] = "Cream",
+        ["sonali"] = "Gold", ["shonali"] = "Gold",
+        ["teel"] = "Teal",
+        ["charcol"] = "Charcoal", ["charkol"] = "Charcoal",
+        ["aivori"] = "Ivory",
+        ["bej"] = "Beige", ["beij"] = "Beige",
+        // English
+        ["black"] = "Black", ["white"] = "White", ["red"] = "Red", ["blue"] = "Blue",
+        ["sky"] = "Sky", ["green"] = "Green", ["yellow"] = "Yellow", ["pink"] = "Pink",
+        ["orange"] = "Orange", ["purple"] = "Purple", ["brown"] = "Brown", ["grey"] = "Gray",
+        ["gray"] = "Gray", ["maroon"] = "Maroon", ["navy"] = "Navy", ["cream"] = "Cream",
+        ["gold"] = "Gold", ["teal"] = "Teal", ["charcoal"] = "Charcoal", ["ivory"] = "Ivory",
+        ["sage"] = "Sage", ["natural"] = "Natural", ["beige"] = "Beige", ["indigo"] = "Indigo",
+        ["olive"] = "Olive"
+    };
+
+    private static readonly Dictionary<string, string> ColorBangla = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["black"] = "কালো", ["white"] = "সাদা", ["red"] = "লাল", ["blue"] = "নীল", ["sky"] = "আকাশি",
+        ["green"] = "সবুজ", ["yellow"] = "হলুদ", ["pink"] = "গোলাপি", ["orange"] = "কমলা",
+        ["purple"] = "বেগুনি", ["brown"] = "বাদামি", ["gray"] = "ধূসর", ["maroon"] = "মেরুন",
+        ["navy"] = "নেভি", ["cream"] = "ক্রিম", ["gold"] = "সোনালি", ["teal"] = "টিল",
+        ["charcoal"] = "চারকোল", ["ivory"] = "আইভরি", ["sage"] = "সেজ", ["natural"] = "ন্যাচারাল",
+        ["beige"] = "বেইজ", ["indigo"] = "ইন্ডিগো", ["olive"] = "অলিভ"
+    };
+
+    private static readonly Dictionary<string, string> SizeSynonyms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["medium"] = "M", ["midium"] = "M", ["মিডিয়াম"] = "M", ["মিডিয়াম"] = "M",
+        ["large"] = "L", ["larj"] = "L", ["লার্জ"] = "L",
+        ["small"] = "S", ["smol"] = "S", ["স্মল"] = "S",
+        ["extra large"] = "XL", ["xlarge"] = "XL", ["exlarge"] = "XL",
+        ["double xl"] = "XXL",
+        ["free size"] = "Free", ["freesize"] = "Free", ["ফ্রি"] = "Free", ["ফ্রি সাইজ"] = "Free"
+    };
+
+    private static readonly string[] StandardSizes = { "xs", "s", "m", "l", "xl", "xxl", "xxxl", "2xl", "3xl", "4xl" };
+
+    private sealed record VariantFacets(
+        List<string> Colors,
+        List<string> Sizes,
+        string? MissingColor,
+        string? MissingSize)
+    {
+        public static readonly VariantFacets None = new(new(), new(), null, null);
+        public bool HasFilter => Colors.Count > 0 || Sizes.Count > 0;
+        public bool Requested => HasFilter || MissingColor is not null || MissingSize is not null;
+
+        public string ColorText => Colors.Count == 0 ? "" : string.Join(", ", Colors.Select(ColorLabel));
+        public string SizeText => string.Join(", ", Sizes);
+
+        /// <summary>e.g. "কালো (Black) রঙে " / "L সাইজে " / "কালো (Black) রঙে L সাইজে ".</summary>
+        public string Phrase
+        {
+            get
+            {
+                var parts = new List<string>();
+                if (Colors.Count > 0) parts.Add($"{ColorText} রঙে");
+                if (Sizes.Count > 0) parts.Add($"{SizeText} সাইজে");
+                return parts.Count == 0 ? "" : string.Join(" ", parts) + " ";
+            }
+        }
+    }
+
+    private static string ColorLabel(string dbColor)
+    {
+        var c = (dbColor ?? "").Trim();
+        if (c.Length == 0) return "—";
+        var parts = ProductSearchEngine.Normalize(c).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var bn = parts.Select(p => ColorBangla.TryGetValue(p, out var b) ? b : null).FirstOrDefault(b => b is not null);
+        return bn is null ? c : $"{bn} ({c})";
+    }
+
+    private static string NormalizeDigits(string value)
+    {
+        var chars = value.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+            if (chars[i] is >= '০' and <= '৯') chars[i] = (char)('0' + (chars[i] - '০'));
+        return new string(chars);
+    }
+
+    private static bool IsBangla(string text) => text.Any(ch => ch is >= '\u0980' and <= '\u09FF');
+
+    /// <summary>
+    /// Splits a question into words without NFKC folding: Bangla vowel signs (matras) are
+    /// combining marks, and the storefront normalizer strips those, which would break
+    /// words like "কালো" into single letters. Punctuation is treated as a separator.
+    /// </summary>
+    private static List<string> QuestionTokens(string value)
+    {
+        var lowered = value.ToLowerInvariant();
+        var sb = new System.Text.StringBuilder(lowered.Length);
+        foreach (var ch in lowered)
+        {
+            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
+            var keep = char.IsLetterOrDigit(ch)
+                       || cat is System.Globalization.UnicodeCategory.NonSpacingMark
+                           or System.Globalization.UnicodeCategory.SpacingCombiningMark
+                           or System.Globalization.UnicodeCategory.EnclosingMark;
+            sb.Append(keep ? ch : ' ');
+        }
+        return sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
+    private static bool HasStandalone(string rawLower, string word) =>
+        Regex.IsMatch(rawLower, $@"(?<![\p{{L}}\p{{N}}'’]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}'’])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Maps one question token to a canonical colour name (Bangla, Banglish or English, typos tolerated).</summary>
+    private static string? ResolveColorToken(string token)
+    {
+        if (token.Length == 0) return null;
+        if (ColorSynonyms.TryGetValue(token, out var direct)) return direct;
+
+        // Bangla words take suffixes (কালোয়, কালোর, সাদাটা) — allow a prefix match.
+        if (IsBangla(token))
+        {
+            foreach (var (key, value) in ColorSynonyms)
+            {
+                if (key.Length < 3 || !IsBangla(key)) continue;
+                if (token.Contains(key, StringComparison.OrdinalIgnoreCase)) return value;
+            }
+            return null;
+        }
+
+        // Typo tolerance for English / Banglish colour words (blak, nevy, …).
+        if (token.Length >= 4 && token.All(char.IsLetter))
+        {
+            foreach (var (key, value) in ColorSynonyms)
+            {
+                if (key.Length < 4 || IsBangla(key)) continue;
+                if (ProductSearchEngine.Similarity(token, key) >= 0.8) return value;
+            }
+        }
+        return null;
+    }
+
+    private static bool MentionsSize(string rawLower, List<string> tokens, string size)
+    {
+        var s = size.Trim().ToLowerInvariant();
+        if (s.Length == 0) return false;
+
+        if (s == "free")
+            return tokens.Contains("free") || rawLower.Contains("ফ্রি", StringComparison.Ordinal);
+
+        foreach (var (key, mapped) in SizeSynonyms)
+        {
+            if (!mapped.Equals(s, StringComparison.OrdinalIgnoreCase)) continue;
+            if (tokens.Contains(key, StringComparer.OrdinalIgnoreCase)) return true;
+            if (rawLower.Contains(key, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        if (IsBangla(s)) return rawLower.Contains(s, StringComparison.Ordinal);
+
+        // Latin sizes (M, L, XL, 32, 2-3Y, …): standalone word only, so "women's" is never size S.
+        return HasStandalone(rawLower, s);
+    }
+
+    /// <summary>
+    /// Reads the colour(s) and size(s) a manager asked about (e.g. «কালো রঙের», «L সাইজে»)
+    /// and matches them against the variants in scope. Only the catalogue's own colour and
+    /// size values are matched; nothing outside the variants is read.
+    /// </summary>
+    private static VariantFacets DetectVariantFacets(
+        string? question, IEnumerable<(string? Color, string? Size)> variants, string? productPhrase)
+    {
+        if (string.IsNullOrWhiteSpace(question)) return VariantFacets.None;
+
+        var raw = NormalizeDigits(question).ToLowerInvariant();
+        var tokens = QuestionTokens(NormalizeDigits(question));
+
+        // Drop the words that make up the product/category name itself so a colour or
+        // size word inside the name cannot be mistaken for a filter.
+        if (!string.IsNullOrWhiteSpace(productPhrase))
+        {
+            var phraseTokens = QuestionTokens(productPhrase);
+            foreach (var pt in phraseTokens)
+            {
+                var idx = tokens.FindIndex(t => t.Equals(pt, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) tokens.RemoveAt(idx);
+            }
+        }
+
+        var variantList = variants.ToList();
+        var dbColors = variantList.Select(v => (v.Color ?? "").Trim()).Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var dbSizes = variantList.Select(v => (v.Size ?? "").Trim()).Where(s => s.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // 1) Colours.
+        var askedColors = new List<string>();
+        foreach (var token in tokens)
+        {
+            var canonical = ResolveColorToken(token);
+            if (canonical is not null && !askedColors.Contains(canonical, StringComparer.OrdinalIgnoreCase))
+                askedColors.Add(canonical);
+        }
+
+        var matchedColors = new List<string>();
+        foreach (var dbColor in dbColors)
+        {
+            var parts = ProductSearchEngine.Normalize(dbColor).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) continue;
+            if (parts.Any(part => askedColors.Contains(part, StringComparer.OrdinalIgnoreCase)))
+                matchedColors.Add(dbColor);
+        }
+
+        string? missingColor = null;
+        if (matchedColors.Count == 0 && askedColors.Count > 0)
+        {
+            var c = askedColors[0];
+            missingColor = ColorBangla.TryGetValue(c, out var bn) && !c.Equals(bn, StringComparison.OrdinalIgnoreCase)
+                ? $"{bn} ({c})"
+                : c;
+        }
+
+        // 2) Sizes.
+        var matchedSizes = new List<string>();
+        foreach (var size in dbSizes)
+            if (MentionsSize(raw, tokens, size)) matchedSizes.Add(size);
+
+        string? missingSize = null;
+        if (matchedSizes.Count == 0)
+        {
+            foreach (var token in tokens)
+            {
+                if (!SizeSynonyms.TryGetValue(token, out var mapped)) continue;
+                if (!dbSizes.Any(d => d.Equals(mapped, StringComparison.OrdinalIgnoreCase)))
+                {
+                    missingSize = mapped;
+                    break;
+                }
+            }
+            if (missingSize is null)
+            {
+                foreach (var std in StandardSizes)
+                {
+                    if (!HasStandalone(raw, std)) continue;
+                    if (!dbSizes.Any(d => d.Equals(std, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        missingSize = std.ToUpperInvariant();
+                        break;
+                    }
+                }
+            }
+        }
+
+        return new VariantFacets(matchedColors, matchedSizes, missingColor, missingSize);
+    }
+
+    private static bool OptionsMatchFacets(string? options, VariantFacets facets)
+    {
+        var parts = (options ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) return false;
+        var colorOk = facets.Colors.Count == 0
+                      || parts.Any(p => facets.Colors.Any(c => p.Equals(c, StringComparison.OrdinalIgnoreCase)));
+        var sizeOk = facets.Sizes.Count == 0
+                     || parts.Any(p => facets.Sizes.Any(s => p.Equals(s, StringComparison.OrdinalIgnoreCase)));
+        return colorOk && sizeOk;
+    }
+
     // ── 1. Sales summary ────────────────────────────────────────────────
     public async Task<AiToolResult> GetSalesSummaryAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel)
     {
@@ -515,13 +820,19 @@ public class AiAnalyticsManager : IAiAnalyticsManager
     }
 
     // ── 2b. Sales for one named product / category ─────────────────────
-    public async Task<AiToolResult> GetProductSalesAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, string search)
+    public async Task<AiToolResult> GetProductSalesAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, string search, string? question = null)
     {
         var filter = await ResolveFilterAsync(search);
         if (!filter.Found) return NotFoundResult(search, "GetProductSales", rangeLabel);
 
         var variantIds = filter.VariantIds;
         var names = filter.ProductNames;
+
+        var variantMeta = await _db.ProductVariants.AsNoTracking()
+            .Where(v => filter.ProductIds.Contains(v.ProductId))
+            .Select(v => new { v.Id, v.Color, v.Size })
+            .ToListAsync();
+        var facets = DetectVariantFacets(question, variantMeta.Select(v => (v.Color, v.Size)), search);
 
         var rows = await (from i in _db.OrderItems.AsNoTracking()
                           join o in _db.Orders.AsNoTracking() on i.OrderId equals o.Id
@@ -539,10 +850,51 @@ public class AiAnalyticsManager : IAiAnalyticsManager
                           })
                      .ToListAsync();
 
+        if (facets.HasFilter)
+        {
+            var matchedIds = variantMeta
+                .Where(v => (facets.Colors.Count == 0 || facets.Colors.Any(c => string.Equals((v.Color ?? "").Trim(), c, StringComparison.OrdinalIgnoreCase)))
+                            && (facets.Sizes.Count == 0 || facets.Sizes.Any(s => string.Equals((v.Size ?? "").Trim(), s, StringComparison.OrdinalIgnoreCase))))
+                .Select(v => v.Id)
+                .ToHashSet();
+            rows = rows.Where(r => matchedIds.Contains(r.ProductVariantId) || OptionsMatchFacets(r.Options, facets)).ToList();
+        }
+
         var scope = search.Trim();
+        var facetPhrase = facets.Phrase; // "কালো (Black) রঙে " / "L সাইজে " / ""
+        var tableTitle = facetPhrase.Length == 0
+            ? $"«{scope}» — বিক্রির হিসাব"
+            : $"«{scope}»-এর {facetPhrase.Trim()} — বিক্রির হিসাব";
+
+        if (!facets.HasFilter && (facets.MissingColor is not null || facets.MissingSize is not null))
+        {
+            var wanted = facets.MissingColor is not null ? $"«{facets.MissingColor}» রঙ" : $"«{facets.MissingSize}» সাইজ";
+            return new AiToolResult
+            {
+                Tool = "GetProductSales",
+                RangeLabel = rangeLabel,
+                Headline = $"{rangeLabel}: «{scope}»-এ {wanted}-এর কোনো ভ্যারিয়েন্ট নেই, তাই বিক্রির হিসাব নেই।",
+                Table = new AiTable
+                {
+                    Title = tableTitle,
+                    Columns = new() { "ভ্যারিয়েন্ট", "ইউনিট", "বিক্রি", "ক্রয় খরচ", "লাভ" },
+                    Footer = "এই রঙ/সাইজে কোনো ভ্যারিয়েন্ট পাওয়া যায়নি।"
+                },
+                RowCount = 0,
+                DataJson = JsonSerializer.Serialize(new
+                {
+                    period = rangeLabel,
+                    product = scope,
+                    filters = new { color = facets.MissingColor, size = facets.MissingSize },
+                    found = false,
+                    unitsSold = 0
+                }, JsonOptions)
+            };
+        }
+
         var table = new AiTable
         {
-            Title = $"«{scope}» — বিক্রির হিসাব",
+            Title = tableTitle,
             Columns = new() { "ভ্যারিয়েন্ট", "ইউনিট", "বিক্রি", "ক্রয় খরচ", "লাভ" }
         };
 
@@ -553,13 +905,16 @@ public class AiAnalyticsManager : IAiAnalyticsManager
             {
                 Tool = "GetProductSales",
                 RangeLabel = rangeLabel,
-                Headline = $"{rangeLabel}: «{scope}»-এর কোনো বিক্রি পাওয়া যায়নি।",
+                Headline = facetPhrase.Length == 0
+                    ? $"{rangeLabel}: «{scope}»-এর কোনো বিক্রি পাওয়া যায়নি।"
+                    : $"{rangeLabel}: «{scope}»-এর {facetPhrase}এই সময়ে কোনো বিক্রি পাওয়া যায়নি।",
                 Table = table,
                 RowCount = 0,
                 DataJson = JsonSerializer.Serialize(new
                 {
                     period = rangeLabel,
                     product = scope,
+                    filters = facets.Requested ? new { color = facets.Colors, size = facets.Sizes } : null,
                     unitsSold = 0,
                     orders = 0,
                     revenue = 0m,
@@ -612,8 +967,9 @@ public class AiAnalyticsManager : IAiAnalyticsManager
             $"মোট {AiText.Number(orderCount)}টি অর্ডারে {AiText.Number(units)} ইউনিট · বিক্রি {AiText.Money(revenue)}" +
             (comparable ? $" · লাভ {AiText.Money(profit)}" : "");
 
+        var salesSubject = facetPhrase.Length == 0 ? $"«{scope}» " : $"«{scope}»-এর {facetPhrase}";
         var headline =
-            $"{rangeLabel}: «{scope}» মোট {AiText.Number(units)} ইউনিট বিক্রি হয়েছে, " +
+            $"{rangeLabel}: {salesSubject}মোট {AiText.Number(units)} ইউনিট বিক্রি হয়েছে, " +
             $"{AiText.Number(orderCount)}টি অর্ডারে বিক্রয়মূল্য {AiText.Money(revenue)}।" +
             (comparable
                 ? $" ক্রয় খরচ বাদে লাভ {AiText.Money(profit)}।"
@@ -630,6 +986,7 @@ public class AiAnalyticsManager : IAiAnalyticsManager
             {
                 period = rangeLabel,
                 product = scope,
+                filters = facets.Requested ? new { color = facets.Colors, size = facets.Sizes, colorLabel = facets.ColorText, sizeLabel = facets.SizeText } : null,
                 unitsSold = units,
                 orders = orderCount,
                 revenue,
@@ -646,7 +1003,7 @@ public class AiAnalyticsManager : IAiAnalyticsManager
     }
 
     // ── 3. Stock + low stock ────────────────────────────────────────────
-    public async Task<AiToolResult> GetStockOverviewAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 20, string? search = null)
+    public async Task<AiToolResult> GetStockOverviewAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 20, string? search = null, string? question = null)
     {
         take = Math.Clamp(take, 1, 50);
         var searching = !string.IsNullOrWhiteSpace(search);
@@ -684,6 +1041,234 @@ public class AiAnalyticsManager : IAiAnalyticsManager
         var retailValue = variants.Sum(v => v.StockQuantity * v.Price);
         var low = variants.Where(v => v.StockQuantity > 0 && v.StockQuantity <= v.LowStockThreshold).ToList();
         var outOfStock = variants.Where(v => v.StockQuantity <= 0).ToList();
+
+        // Colour / size asked in the question ("কালো রঙের কত পিস?", "L সাইজে কত?") — filter
+        // the variants down to exactly what was asked instead of dumping every colour/size.
+        var facets = DetectVariantFacets(question, variants.Select(v => (v.Color, v.Size)), search);
+        if (facets.Requested)
+        {
+            var scopeLabel = string.IsNullOrWhiteSpace(search) ? "সব প্রোডাক্ট" : $"«{search}»";
+            var colorText = facets.ColorText;
+            var sizeText = facets.SizeText;
+            var filterLabel = facets.Phrase.Trim();
+            var rangeOut = filterLabel.Length == 0 ? $"{scopeLabel} — বর্তমান স্টক" : $"{scopeLabel} · {filterLabel} — বর্তমান স্টক";
+
+            var scoped = variants;
+            if (facets.Colors.Count > 0)
+                scoped = scoped.Where(v => facets.Colors.Any(c => string.Equals((v.Color ?? "").Trim(), c, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (facets.Sizes.Count > 0)
+                scoped = scoped.Where(v => facets.Sizes.Any(s => string.Equals((v.Size ?? "").Trim(), s, StringComparison.OrdinalIgnoreCase))).ToList();
+
+            // 1) The asked colour is not carried here at all: say so and list this product's
+            //    real colours — never fall back to the whole catalogue.
+            if (facets.MissingColor is not null && facets.Colors.Count == 0)
+            {
+                var available = variants.Where(v => !string.IsNullOrWhiteSpace(v.Color))
+                    .GroupBy(v => v.Color.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .Select(g => new
+                    {
+                        Color = g.Key,
+                        Units = g.Sum(x => x.StockQuantity),
+                        Sizes = string.Join(", ", g.Select(x => (x.Size ?? "").Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+                    })
+                    .OrderByDescending(x => x.Units)
+                    .ToList();
+
+                var tableMissing = new AiTable
+                {
+                    Title = $"{scopeLabel} — উপলব্ধ রঙ",
+                    Columns = new() { "রঙ", "মোট পিস", "সাইজ" }
+                };
+                foreach (var c in available)
+                    tableMissing.Rows.Add(new List<string> { ColorLabel(c.Color), AiText.Number(c.Units), c.Sizes.Length == 0 ? "—" : c.Sizes });
+                tableMissing.Footer = $"মোট {AiText.Number(available.Count)}টি রঙ";
+
+                var headlineMissing = available.Count == 0
+                    ? $"{scopeLabel}-এ «{facets.MissingColor}» রঙের কোনো সক্রিয় ভ্যারিয়েন্ট পাওয়া যায়নি।"
+                    : $"{scopeLabel}-এ «{facets.MissingColor}» রঙের কোনো ভ্যারিয়েন্ট নেই। এখানে আছে: " +
+                      string.Join(", ", available.Select(c => $"{ColorLabel(c.Color)} — {AiText.Number(c.Units)} পিস")) + "।";
+
+                return new AiToolResult
+                {
+                    Tool = "GetStockSnapshot",
+                    RangeLabel = rangeOut,
+                    Headline = headlineMissing,
+                    Table = tableMissing,
+                    RowCount = 0,
+                    DataJson = JsonSerializer.Serialize(new
+                    {
+                        filter = search,
+                        filters = new { color = colorText, size = sizeText, missingColor = facets.MissingColor },
+                        found = false,
+                        availableColors = available.Select(c => new { color = c.Color, label = ColorLabel(c.Color), units = c.Units, sizes = c.Sizes })
+                    }, JsonOptions)
+                };
+            }
+
+            // 2) The colour exists, but the asked size is not made in it: show the sizes it has.
+            if (scoped.Count == 0 || (facets.Sizes.Count == 0 && facets.MissingSize is not null))
+            {
+                var pool = facets.Colors.Count > 0
+                    ? variants.Where(v => facets.Colors.Any(c => string.Equals((v.Color ?? "").Trim(), c, StringComparison.OrdinalIgnoreCase))).ToList()
+                    : variants;
+                var poolSizes = pool.Select(v => (v.Size ?? "").Trim()).Where(s => s.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var wantedSize = facets.MissingSize ?? (sizeText.Length > 0 ? sizeText : "এই");
+
+                var tableSize = new AiTable
+                {
+                    Title = $"{scopeLabel}{(colorText.Length > 0 ? " · " + colorText : "")} — উপলব্ধ সাইজ",
+                    Columns = new() { "রঙ", "সাইজ", "স্টক" }
+                };
+                foreach (var v in pool.OrderBy(v => v.Color).ThenBy(v => v.Size))
+                    tableSize.Rows.Add(new List<string>
+                    {
+                        string.IsNullOrWhiteSpace(v.Color) ? "—" : v.Color,
+                        string.IsNullOrWhiteSpace(v.Size) ? "—" : v.Size,
+                        AiText.Number(v.StockQuantity)
+                    });
+                tableSize.Footer = $"মোট {AiText.Number(pool.Count)}টি ভ্যারিয়েন্ট, {AiText.Number(pool.Sum(v => v.StockQuantity))} পিস";
+
+                var headlineSize = $"{scopeLabel}-এর {(colorText.Length > 0 ? colorText + " রঙে " : "")}«{wantedSize}» সাইজের কোনো ভ্যারিয়েন্ট নেই। " +
+                                   $"{(colorText.Length > 0 ? "এই রঙে" : "এখানে")} আছে: {string.Join(", ", poolSizes)}।";
+
+                return new AiToolResult
+                {
+                    Tool = "GetStockSnapshot",
+                    RangeLabel = rangeOut,
+                    Headline = headlineSize,
+                    Table = tableSize,
+                    RowCount = 0,
+                    DataJson = JsonSerializer.Serialize(new
+                    {
+                        filter = search,
+                        filters = new { color = colorText, size = sizeText, missingSize = wantedSize },
+                        found = false,
+                        availableSizes = poolSizes,
+                        variants = pool.OrderBy(v => v.Color).ThenBy(v => v.Size).Select(v => new
+                        {
+                            name = v.ProductName,
+                            sku = v.Sku,
+                            size = v.Size,
+                            color = v.Color,
+                            stock = v.StockQuantity,
+                            price = v.Price
+                        })
+                    }, JsonOptions)
+                };
+            }
+
+            // 3) Focused answer: only the variants that match the asked colour / size.
+            var orderedFocus = scoped
+                .OrderBy(v => v.ProductName)
+                .ThenBy(v => v.Color)
+                .ThenBy(v => v.Size)
+                .Take(take)
+                .ToList();
+            var focusUnits = scoped.Sum(v => v.StockQuantity);
+            var focusRetail = scoped.Sum(v => v.StockQuantity * v.Price);
+            var focusProducts = scoped.Select(v => v.ProductId).Distinct().Count();
+
+            var tableFocus = new AiTable
+            {
+                Title = $"{scopeLabel}{(filterLabel.Length == 0 ? "" : " · " + filterLabel)} — স্টক",
+                Columns = new() { "প্রোডাক্ট", "SKU", "সাইজ", "কালার", "স্টক", "মূল্য", "অবস্থা" }
+            };
+            foreach (var v in orderedFocus)
+            {
+                var status = v.StockQuantity <= 0 ? "শেষ" : v.StockQuantity <= v.LowStockThreshold ? "কম" : "ঠিক আছে";
+                tableFocus.Rows.Add(new List<string>
+                {
+                    v.ProductName,
+                    v.Sku,
+                    string.IsNullOrWhiteSpace(v.Size) ? "—" : v.Size,
+                    string.IsNullOrWhiteSpace(v.Color) ? "—" : v.Color,
+                    AiText.Number(v.StockQuantity),
+                    AiText.Money(v.Price),
+                    status
+                });
+            }
+            tableFocus.Footer = $"মোট {AiText.Number(scoped.Count)}টি ভ্যারিয়েন্ট, {AiText.Number(focusUnits)} পিস · সম্ভাব্য বিক্রয়মূল্য {AiText.Money(focusRetail)}";
+
+            var byColor = scoped
+                .GroupBy(v => (v.Color ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    Color = g.Key,
+                    Units = g.Sum(x => x.StockQuantity),
+                    Sizes = g.OrderBy(x => x.Size)
+                        .Select(x => $"{(string.IsNullOrWhiteSpace(x.Size) ? "—" : x.Size)}: {AiText.Number(x.StockQuantity)}")
+                        .ToList()
+                })
+                .OrderByDescending(x => x.Units)
+                .ToList();
+
+            var prices = scoped.Select(v => v.Price).Distinct().ToList();
+            var priceNote = prices.Count == 1 ? $" মূল্য {AiText.Money(prices[0])}।" : "";
+            var subject = string.IsNullOrWhiteSpace(search) ? "সব প্রোডাক্টে" : $"{scopeLabel}-এর";
+            var colorPart = colorText.Length > 0 ? $"{colorText} রঙে " : "";
+            var sizePart = sizeText.Length > 0 ? $"{sizeText} সাইজে " : "";
+
+            string headlineFocus;
+            if (facets.Colors.Count > 1 && facets.Sizes.Count == 0)
+            {
+                var perColor = byColor.Select(c => $"{ColorLabel(c.Color)} রঙে {AiText.Number(c.Units)} পিস" +
+                                                   (c.Sizes.Count > 0 ? $" ({string.Join(", ", c.Sizes)})" : ""));
+                headlineFocus = $"{subject} {string.Join(", ", perColor)} — মোট {AiText.Number(focusUnits)} পিস।";
+            }
+            else
+            {
+                headlineFocus = $"{subject} {colorPart}{sizePart}মোট {AiText.Number(focusUnits)} পিস আছে";
+                if (facets.Sizes.Count == 0 && byColor.Count == 1 && byColor[0].Sizes.Count > 0 &&
+                    (!string.IsNullOrWhiteSpace(search) || focusProducts == 1))
+                    headlineFocus += $" — {string.Join(", ", byColor[0].Sizes)}";
+                if (string.IsNullOrWhiteSpace(search))
+                {
+                    headlineFocus += $" ({AiText.Number(focusProducts)}টি প্রোডাক্ট, {AiText.Number(scoped.Count)}টি ভ্যারিয়েন্ট)।";
+                    var topProducts = scoped
+                        .GroupBy(v => v.ProductName)
+                        .Select(g => new { Name = g.Key, Units = g.Sum(x => x.StockQuantity) })
+                        .OrderByDescending(x => x.Units)
+                        .Take(3)
+                        .ToList();
+                    if (topProducts.Count > 0)
+                        headlineFocus += $" সবচেয়ে বেশি: {string.Join(", ", topProducts.Select(t => $"{t.Name} — {AiText.Number(t.Units)} পিস"))}।";
+                }
+                else
+                {
+                    headlineFocus += "।" + priceNote;
+                }
+            }
+
+            return new AiToolResult
+            {
+                Tool = "GetStockSnapshot",
+                RangeLabel = rangeOut,
+                Headline = headlineFocus,
+                Table = tableFocus,
+                RowCount = scoped.Count,
+                DataJson = JsonSerializer.Serialize(new
+                {
+                    filter = search,
+                    filters = new { color = facets.Colors, size = facets.Sizes, colorLabel = colorText, sizeLabel = sizeText },
+                    products = focusProducts,
+                    activeVariants = scoped.Count,
+                    totalUnits = focusUnits,
+                    retailValue = focusRetail,
+                    byColor = byColor.Select(c => new { color = c.Color, label = ColorLabel(c.Color), units = c.Units, sizes = c.Sizes }),
+                    variants = orderedFocus.Select(v => new
+                    {
+                        name = v.ProductName,
+                        sku = v.Sku,
+                        size = v.Size,
+                        color = v.Color,
+                        stock = v.StockQuantity,
+                        price = v.Price,
+                        threshold = v.LowStockThreshold
+                    })
+                }, JsonOptions)
+            };
+        }
 
         // When the manager names a product/category, show every matching variant with
         // its stock — not only the low-stock watchlist. This is the "only this item" view.

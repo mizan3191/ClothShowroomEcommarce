@@ -99,8 +99,8 @@ public interface IAiAnalyticsManager
     Task<string?> FindCatalogMatchAsync(string question);
     Task<AiToolResult> GetSalesSummaryAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
     Task<AiToolResult> GetTopProductsAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 5, string? search = null);
-    Task<AiToolResult> GetProductSalesAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, string search);
-    Task<AiToolResult> GetStockOverviewAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 20, string? search = null);
+    Task<AiToolResult> GetProductSalesAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, string search, string? question = null);
+    Task<AiToolResult> GetStockOverviewAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel, int take = 20, string? search = null, string? question = null);
     Task<AiToolResult> GetPaymentMixAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
     Task<AiToolResult> GetOrderTrendAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
     Task<AiToolResult> GetOrderStatusSummaryAsync(DateTime fromUtc, DateTime toUtcExclusive, string rangeLabel);
